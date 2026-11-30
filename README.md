@@ -171,7 +171,7 @@ Người bệnh cho phép việc này trong MyHealth với nội dung "Bảo hi�
 
 ## Bắt đầu nhanh
 
-**Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Cả hai nằm cạnh thư mục này; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
+**Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) **v0.3.0** đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Cả hai nằm cạnh thư mục này; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
 
 ```sh
 git clone https://github.com/vku2-open-source-2026/junctura-insurance.git
@@ -243,7 +243,7 @@ Tất cả đường dẫn dưới `/api` cần token của giám định viên,
 | Máy chủ | Node.js 24, không framework, xác thực JWT RS256 |
 | Gọi Junctura | [`@junctura/server-client`](https://www.npmjs.com/package/@junctura/server-client), [`@junctura/health-contracts`](https://www.npmjs.com/package/@junctura/health-contracts) |
 | Giao diện | React 19, Vite, TypeScript, Tailwind CSS, [`@junctura/health-ui`](https://www.npmjs.com/package/@junctura/health-ui), `lucide-react` |
-| Tầng 1 | Junctura DX-OS: định danh, đồng thuận, nhật ký truy cập (gọi qua API, không viết lại) |
+| Tầng 1 | Junctura DX-OS 0.3.0: định danh, đồng thuận, nhật ký truy cập (gọi qua API, không viết lại) |
 | Kiểm thử | `node:test`, Vitest, Testing Library |
 | Đóng gói, CI | npm, Docker, GitHub Actions |
 
@@ -259,6 +259,7 @@ Thư viện bên thứ ba được khai trong `package.json` và `package-lock.j
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Quy tắc ứng xử |
 | [THIRD-PARTY.md](THIRD-PARTY.md) | Thư viện bên thứ ba và giấy phép |
 | [`.env.example`](.env.example) | Mẫu biến môi trường |
+| [docs/UPGRADE-0.3-CHECK.md](docs/UPGRADE-0.3-CHECK.md) | Đối chiếu lời gọi DX-OS với hợp đồng 0.3.0 |
 | [Tính năng từng ứng dụng](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/APPS.md) | Phạm vi Insurance và kịch bản demo |
 | [Quy tắc thiết kế](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/DESIGN.md) | An toàn hiển thị, giao diện dùng chung |
 | [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) | Tầng 1: định danh, đồng thuận, nhật ký |

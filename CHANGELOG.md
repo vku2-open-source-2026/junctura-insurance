@@ -38,3 +38,8 @@ All notable changes to Junctura Insurance are recorded here. The format follows
   workflow.
 - Demo accounts and claim requests are read from the synthetic seed of `junctura-health`; nothing is copied into
   this repository.
+
+### Changed
+
+- Upgrade to Junctura DX-OS 0.3.0: record appends send an idempotency key, lists follow the v2 cursor, and
+  capability failures recognise the 0.3 consent codes and rate limits.
