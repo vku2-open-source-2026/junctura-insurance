@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { listRecords, storeUnavailable } from "./records.mjs";
+import { appendRecord, listRecords, storeUnavailable } from "./records.mjs";
 
 /**
  * An append-only collection on the Junctura record store. Only the listed fields are kept,
@@ -12,7 +12,7 @@ export function createEventLog({ client, collection, fields, key = "claimId" }) 
     async add(entry) {
       const record = pick(entry);
       try {
-        await client.createRecord(collection, record);
+        await appendRecord(client, collection, record);
       } catch {
         throw storeUnavailable();
       }

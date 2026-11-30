@@ -56,9 +56,25 @@ test("an answer that is not the contract's yes or no is rejected", async () => {
   assert.deepEqual(await createCapabilityCaller({ client }).call("claim-verify", input, context), { status: "invalid-output" });
 });
 
-test("no consent from the member is reported as no-consent", async () => {
-  const client = fakeClient({ execute: () => { throw new JuncturaError(403, "consent_required"); } });
-  assert.deepEqual(await createCapabilityCaller({ client }).call("claim-verify", input, context), { status: "no-consent" });
+test("no consent from the member is reported as no-consent, including the DX-OS 0.3 codes", async () => {
+  for (const code of ["consent_required", "subject_consent_required", "consent_missing", "consent_revoked", "consent_expired"]) {
+    const client = fakeClient({ execute: () => { throw new JuncturaError(403, code); } });
+    assert.deepEqual(await createCapabilityCaller({ client }).call("claim-verify", input, context), { status: "no-consent" }, code);
+  }
+});
+
+test("a DX-OS 0.3 unit or assignment refusal is not authorization", async () => {
+  for (const code of ["unit_mismatch", "not_assigned_to_app", "capability_not_granted", "delegation_not_allowed"]) {
+    const client = fakeClient({ execute: () => { throw new JuncturaError(403, code); } });
+    assert.deepEqual(await createCapabilityCaller({ client }).call("claim-verify", input, context), { status: "not-authorized", reason: code }, code);
+  }
+});
+
+test("rate limits and invalid tokens are reported without pretending the claim failed", async () => {
+  const limited = fakeClient({ execute: () => { throw new JuncturaError(429, "rate_limited"); } });
+  assert.deepEqual(await createCapabilityCaller({ client: limited }).call("claim-verify", input, context), { status: "unavailable", reason: "rate_limited" });
+  const expired = fakeClient({ execute: () => { throw new JuncturaError(401, "invalid_token"); } });
+  assert.deepEqual(await createCapabilityCaller({ client: expired }).call("claim-verify", input, context), { status: "not-authorized", reason: "invalid_token" });
 });
 
 test("a hospital that does not provide claim-verify yet is reported as unavailable without executing", async () => {

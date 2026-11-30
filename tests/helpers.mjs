@@ -49,21 +49,36 @@ export const fixture = {
   },
 };
 
-/** An in-memory stand-in for the Junctura record store. */
-export function memoryClient({ createError } = {}) {
+/** An in-memory stand-in for the Junctura record store with v2 cursor pages and captured appends. */
+export function memoryClient({ createError, pageSize = 100 } = {}) {
   const records = [];
+  const requests = [];
+  const append = (collection, data) => {
+    if (createError) throw createError;
+    const record = { id: `r-${records.length + 1}`, collection, data: { ...data } };
+    records.push(record);
+    return record;
+  };
   return {
     records,
+    requests,
     async createRecord(collection, data) {
-      if (createError) throw createError;
-      const record = { id: `r-${records.length + 1}`, collection, data: { ...data } };
-      records.push(record);
-      return record;
+      return append(collection, data);
     },
-    async request(path) {
-      const collection = path.split("/").at(-1);
-      const items = records.filter(record => record.collection === collection).map(record => ({ id: record.id, data: record.data }));
-      return { ok: true, json: async () => ({ items }) };
+    async request(path, options = {}) {
+      const url = new URL(path, "http://memory.test");
+      const collection = url.pathname.split("/").at(-1);
+      if (options.method === "POST") {
+        requests.push({ path: url.pathname, search: url.search, method: options.method, idempotencyKey: options.idempotencyKey, json: options.json });
+        const record = append(collection, options.json.data);
+        return { ok: true, json: async () => record };
+      }
+      const limit = Math.min(Number(url.searchParams.get("limit") ?? pageSize), pageSize);
+      const start = Number(url.searchParams.get("cursor") ?? 0);
+      const mine = records.filter(record => record.collection === collection);
+      const items = mine.slice(start, start + limit).map(record => ({ id: record.id, data: record.data }));
+      const next = start + limit < mine.length ? String(start + limit) : null;
+      return { ok: true, json: async () => ({ items, ...(next === null ? {} : { nextCursor: next }) }) };
     },
   };
 }
