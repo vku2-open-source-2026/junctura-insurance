@@ -9,6 +9,10 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-01
+
+Requires Junctura DX-OS 0.3.0. Earlier version numbers 0.0.0 and 0.1.0 were never released.
+
 ### Added
 
 - **Claims assessor app**: sign-in with Junctura (OIDC, PKCE) limited to the `claims-assessor` role; claim queue with

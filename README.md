@@ -171,6 +171,8 @@ Người bệnh cho phép việc này trong MyHealth với nội dung "Bảo hi�
 
 ## Bắt đầu nhanh
 
+**Phiên bản:** Junctura Insurance **0.2.0**, cần Junctura DX-OS **0.3.0**.
+
 **Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) **v0.3.0** đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Cả hai nằm cạnh thư mục này; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
 
 ```sh
@@ -296,7 +298,7 @@ GitHub Actions chạy cả bốn lệnh ở mỗi Pull Request.
 - [ ] Chạy trong Docker cùng bộ năm ứng dụng (`compose.yaml`).
 - [ ] Phân trang hàng chờ khi có hơn 100 hồ sơ.
 - [ ] Giao hồ sơ cho từng giám định viên; trưởng nhóm duyệt cấp hai hồ sơ giá trị lớn.
-- [ ] Bản phát hành `v0.1.0` kèm gói `.tar.gz`.
+- [ ] Bản phát hành `v0.2.0` kèm gói `.tar.gz`.
 
 Tiến độ chi tiết ở [Issues](https://github.com/vku2-open-source-2026/junctura-insurance/issues).
 
