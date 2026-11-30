@@ -1,6 +1,6 @@
 {
   "name": "junctura-insurance",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Junctura Insurance: insurance app on Junctura DX-OS (claim verification through Junctura, Junctura sign-in).",
   "license": "Apache-2.0",
