@@ -9,6 +9,8 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-01
+
 - Document the three-tier model (Insurance and junctura-health on Layer 3) and add a `check:storage` guard against local server persistence.
 
 ## [0.2.0] - 2026-12-01
