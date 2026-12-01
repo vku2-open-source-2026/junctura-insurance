@@ -24,7 +24,7 @@
 
 Khi một người bệnh nộp hồ sơ thanh toán bảo hiểm y tế, giám định viên phải biết chi phí đề nghị có đúng với lần điều trị đã diễn ra hay không. Cách làm quen thuộc là xin bệnh án về đối chiếu, và đó là điều không nên có: cơ quan bảo hiểm không cần, và không nên, đọc chẩn đoán hay chi tiết điều trị của người bệnh chỉ để duyệt một khoản tiền.
 
-**Junctura Insurance** là ứng dụng giám định của cơ quan bảo hiểm trong [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), Tầng 2 của [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos). Giám định viên làm ba việc:
+**Junctura Insurance** là ứng dụng giám định của cơ quan bảo hiểm thuộc gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), **Tầng 3** trong mô hình ba tầng của Junctura. Giám định viên làm ba việc:
 
 - **Đối chiếu** — gọi năng lực `claim-verify` của Hospital qua Junctura và chỉ nhận về "khớp" hoặc "không khớp".
 - **Quyết định** — chấp nhận (toàn bộ hoặc một phần), từ chối hoặc yêu cầu giải trình, mỗi quyết định có lý do.
@@ -100,19 +100,21 @@ Tài khoản vai trò khác (người bệnh, nhân viên Clinic, Hospital, Phar
 
 ## Kiến trúc
 
+Junctura có ba tầng: **Tầng 1** là [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos) — lõi định danh, đồng thuận, nhật ký và kho dữ liệu; **Tầng 2** là [Junctura Workspace](https://github.com/vku2-open-source-2026/junctura-workspace) — ứng dụng dùng chung, trung lập ngành, chạy theo gói ngành; **Tầng 3** là gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health) cùng các ứng dụng ngành Clinic, Hospital, Pharmacy, Insurance và MyHealth. Insurance là ứng dụng Tầng 3.
+
 ```mermaid
 flowchart TB
   subgraph BROWSER["Trình duyệt giám định viên"]
     SPA["Giao diện<br/>React 19 · health-ui"]
   end
 
-  subgraph INSURANCE["Junctura Insurance · Node.js 24"]
+  subgraph INSURANCE["Junctura Insurance · Tầng 3 · Node.js 24"]
     API["API giám định<br/>OIDC · chỉ vai trò claims-assessor"]
     GW["Cổng Junctura<br/>@junctura/server-client"]
   end
 
   J["Junctura DX-OS · Tầng 1<br/>định danh · đồng thuận · nhật ký truy cập"]
-  H["Hospital<br/>cung cấp claim-verify"]
+  H["Hospital · Tầng 3<br/>cung cấp claim-verify"]
 
   SPA --> API
   API --> GW
@@ -122,7 +124,7 @@ flowchart TB
   SPA -. đăng nhập PKCE .-> J
 ```
 
-Insurance không gọi thẳng Hospital và không đọc cơ sở dữ liệu của ứng dụng khác: mọi yêu cầu đi qua Junctura, nơi kiểm tra đồng thuận và ghi nhật ký.
+Insurance không có kho dữ liệu cục bộ: kết quả đối chiếu, quyết định, đợt quyết toán và nhật ký gọi năng lực của chính app lưu ở Tầng 1 qua `/v2/data` bằng [`@junctura/server-client`](https://www.npmjs.com/package/@junctura/server-client). Máy chủ không dùng SQLite, không ghi tệp dữ liệu và không cần volume dữ liệu. Insurance cũng không gọi thẳng Hospital hay đọc cơ sở dữ liệu của ứng dụng khác: mọi yêu cầu năng lực đi qua Junctura, nơi kiểm tra đồng thuận và ghi nhật ký.
 
 ### Một lần đối chiếu diễn ra thế nào
 
@@ -198,6 +200,7 @@ Mở <http://localhost:5185> và đăng nhập bằng tài khoản giám định
 | `npm run build` | Build giao diện vào `web/dist` |
 | `npm run dev:server` · `npm run dev` | Chạy API và giao diện ở chế độ phát triển |
 | `npm run check` | Kiểm tra header SPDX, tệp giấy phép, không đóng gói thư viện |
+| `npm run check:storage` | Cấm máy chủ dùng SQLite hoặc ghi tệp dữ liệu cục bộ |
 | `npm run check:reuse` | Kiểm tra tuân thủ REUSE 3.3 (cần `pip install -r requirements-reuse.txt`) |
 | `npm test` · `npm run web:test` | Kiểm thử máy chủ · kiểm thử giao diện |
 
@@ -281,12 +284,13 @@ Dockerfile      ảnh container (build nhiều giai đoạn)
 
 ```sh
 npm run check         # header SPDX, giấy phép, không đóng gói thư viện
+npm run check:storage # máy chủ không dùng SQLite hay ghi tệp dữ liệu cục bộ
 npm run check:reuse   # REUSE 3.3
 npm test              # máy chủ: xác thực, hồ sơ và gợi ý, quyết định, quyết toán, báo cáo, lỗi Junctura
 npm run web:test      # giao diện: hàng chờ, hồ sơ, đối chiếu hàng loạt, quyết toán, báo cáo
 ```
 
-GitHub Actions chạy cả bốn lệnh ở mỗi Pull Request.
+GitHub Actions chạy cả năm lệnh ở mỗi Pull Request.
 
 ## Lộ trình
 
