@@ -9,6 +9,8 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 
 ## Unreleased
 
+- Document the three-tier model (Insurance and junctura-health on Layer 3) and add a `check:storage` guard against local server persistence.
+
 ## [0.2.0] - 2026-12-01
 
 Requires Junctura DX-OS 0.3.0. Earlier version numbers 0.0.0 and 0.1.0 were never released.
