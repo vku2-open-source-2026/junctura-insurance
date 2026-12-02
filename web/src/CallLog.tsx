@@ -24,7 +24,7 @@ export function CallLog() {
   const { state, reload } = useRemote(signal => getCallLog(settings, signal), [settings]);
   return (
     <div className="space-y-6">
-      <PageHeader title="Nhật ký Junctura" description="Các lần Bảo hiểm gọi Junctura để đối chiếu hồ sơ. Nhật ký chỉ ghi lần gọi, không có chẩn đoán, chi tiết điều trị hay kết quả khớp." />
+      <PageHeader title="Lần chia sẻ dữ liệu" description="Các lần Bảo hiểm gọi Junctura để đối chiếu hồ sơ. Nhật ký chỉ ghi lần gọi, không có chẩn đoán, chi tiết điều trị hay kết quả khớp." />
       <Remote state={state} reload={reload}>{({ items }) => (
         <Card>
           <DataTable caption="Các lần gọi Junctura" columns={COLUMNS} rows={items} rowKey={row => `${row.at}-${row.claimId}`}
