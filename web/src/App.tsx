@@ -33,7 +33,7 @@ const NAV: NavGroup[] = [
       { id: "/doi-chieu", label: "Đối chiếu", icon: <FileCheck2 aria-hidden className="size-4" /> },
       { id: "/quyet-toan", label: "Quyết toán", icon: <Banknote aria-hidden className="size-4" /> },
       { id: "/bao-cao", label: "Báo cáo", icon: <BarChart3 aria-hidden className="size-4" /> },
-      { id: "/nhat-ky", label: "Nhật ký Junctura", icon: <ClipboardList aria-hidden className="size-4" /> },
+      { id: "/nhat-ky", label: "Lần chia sẻ dữ liệu", icon: <ClipboardList aria-hidden className="size-4" /> },
     ],
   },
 ];
