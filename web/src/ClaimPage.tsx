@@ -27,7 +27,7 @@ export function outcomeMessage(outcome: CheckOutcome): { level: "info" | "notice
     case "not-authorized":
       return { level: "critical", title: "Chưa được cấp quyền", text: "Junctura từ chối lần đối chiếu này. Liên hệ quản trị Junctura." };
     default:
-      return { level: "critical", title: "Đối chiếu không thành công", text: "Junctura trả lời không đúng hợp đồng hoặc gặp lỗi. Hồ sơ chưa được đối chiếu. Thử lại sau." };
+      return { level: "critical", title: "Đối chiếu không thành công", text: "Hệ thống trả về kết quả không hợp lệ hoặc gặp lỗi. Hồ sơ chưa được đối chiếu. Thử lại sau." };
   }
 }
 
@@ -45,7 +45,7 @@ export function ClaimPage({ claimId }: { claimId: string }) {
 
   return (
     <Remote state={state} reload={retry}>{detail => detail === null ? (
-      <EmptyState title="Không tìm thấy hồ sơ" action={<Link to="/"><Button variant="secondary">Về hàng chờ</Button></Link>}>Mã hồ sơ {claimId} không có trong hàng chờ.</EmptyState>
+      <EmptyState title="Không tìm thấy hồ sơ" action={<Button variant="secondary" onClick={() => navigate("/")}>Về hàng chờ</Button>}>Mã hồ sơ {claimId} không có trong hàng chờ.</EmptyState>
     ) : <ClaimBody detail={detail} onChange={refresh} />}</Remote>
   );
 }
@@ -100,6 +100,10 @@ function CheckCard({ claim, onChange }: { claim: Claim; onChange: () => void }) 
   const [failure, setFailure] = useState(false);
   const decided = isFinal(claim.status);
 
+  useEffect(() => {
+    if (decided) { setOutcome(null); setFailure(false); }
+  }, [decided]);
+
   const run = async () => {
     setBusy(true);
     setFailure(false);
@@ -116,19 +120,21 @@ function CheckCard({ claim, onChange }: { claim: Claim; onChange: () => void }) 
     }
   };
 
-  const shown = outcome ? outcomeMessage(outcome.value) : null;
+  const activeOutcome = decided ? null : outcome;
+  const activeFailure = decided ? false : failure;
+  const shown = activeOutcome ? outcomeMessage(activeOutcome.value) : null;
   return (
     <Card title="Đối chiếu với cơ sở điều trị">
       <div className="space-y-4">
-        {claim.check && !outcome && (
+        {claim.check && !activeOutcome && (
           <p className="text-base text-ink">
             Lần đối chiếu gần nhất: <strong>{claim.check.matches ? "Khớp" : "Không khớp"}</strong>, {formatDateTime(claim.check.checkedAt)}.
           </p>
         )}
-        {!claim.check && !outcome && <p className="text-base text-ink-2">Chưa đối chiếu. Junctura sẽ hỏi cơ sở điều trị và chỉ trả lời khớp hoặc không khớp, nếu thành viên đã đồng ý.</p>}
+        {!claim.check && !activeOutcome && <p className="text-base text-ink-2">Chưa đối chiếu. Junctura sẽ hỏi cơ sở điều trị và chỉ trả lời khớp hoặc không khớp, nếu thành viên đã đồng ý.</p>}
         {shown && <AlertBanner level={shown.level} title={shown.title}>{shown.text}</AlertBanner>}
-        {outcome && !outcome.saved && <AlertBanner level="warning" title="Chưa lưu được kết quả">Kết quả hiện ở trên nhưng chưa được lưu. Đối chiếu lại khi hệ thống lưu trữ hoạt động.</AlertBanner>}
-        {failure && <AlertBanner level="critical" title="Chưa đối chiếu được">Không kết nối được máy chủ Bảo hiểm. Thử lại sau.</AlertBanner>}
+        {activeOutcome && !activeOutcome.saved && <AlertBanner level="warning" title="Chưa lưu được kết quả">Kết quả hiện ở trên nhưng chưa được lưu. Đối chiếu lại khi hệ thống lưu trữ hoạt động.</AlertBanner>}
+        {activeFailure && <AlertBanner level="critical" title="Chưa đối chiếu được">Không kết nối được máy chủ Bảo hiểm. Thử lại sau.</AlertBanner>}
         {!decided && <Button loading={busy} onClick={() => void run()}>{claim.check ? "Đối chiếu lại" : "Đối chiếu ngay"}</Button>}
       </div>
     </Card>
@@ -144,14 +150,22 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [next, setNext] = useState<Claim | null | undefined>(undefined);
+  const [next, setNext] = useState<{ status: "loading" } | { status: "ready"; claim: Claim | null } | { status: "error" }>({ status: "loading" });
 
   useEffect(() => {
     if (!isFinal(claim.status)) return;
-    let cancelled = false;
-    getClaims(settings).then(queue => { if (!cancelled) setNext(nextOpenClaim(queue.items, claim.claimId)); }, () => { if (!cancelled) setNext(null); });
-    return () => { cancelled = true; };
-  }, [claim.status, claim.claimId, settings]);
+    const controller = new AbortController();
+    setNext({ status: "loading" });
+    getClaims(settings, controller.signal).then(
+      queue => { if (!controller.signal.aborted) setNext({ status: "ready", claim: nextOpenClaim(queue.items, claim.claimId) }); },
+      error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) return expire();
+        setNext({ status: "error" });
+      },
+    );
+    return () => controller.abort();
+  }, [claim.status, claim.claimId, settings, expire]);
 
   if (claim.decision && isFinal(claim.status)) {
     return (
@@ -165,10 +179,16 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
           <p className="text-base text-ink-2">Lý do: {claim.decision.reason}</p>
           {claim.status === "accepted" && <p className="text-base text-ink-2">{claim.settlementId ? `Đã quyết toán trong đợt ${claim.settlementId}.` : "Đang chờ quyết toán."}</p>}
           <p className="text-sm text-muted">Quyết định cuối cùng, không sửa được.</p>
-          {next !== undefined && (
-            <div className="pt-2">{next
-              ? <Button icon={<ArrowRight aria-hidden className="size-4" />} onClick={() => navigate(`/doi-chieu/${encodeURIComponent(next.claimId)}`)}>Hồ sơ kế tiếp: {next.claimId}</Button>
-              : <p className="text-base text-ink">Không còn hồ sơ cần xử lý.</p>}</div>
+          {next.status === "ready" && (() => {
+            const upcoming = next.claim;
+            return (
+              <div className="pt-2">{upcoming
+                ? <Button icon={<ArrowRight aria-hidden className="size-4" />} onClick={() => navigate(`/doi-chieu/${encodeURIComponent(upcoming.claimId)}`)}>Hồ sơ kế tiếp: {upcoming.claimId}</Button>
+                : <p className="text-base text-ink">Không còn hồ sơ cần xử lý.</p>}</div>
+            );
+          })()}
+          {next.status === "error" && (
+            <div className="pt-2"><Button variant="secondary" onClick={() => navigate("/")}>Về hàng chờ</Button></div>
           )}
         </div>
       </Card>

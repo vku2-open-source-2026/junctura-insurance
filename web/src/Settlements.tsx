@@ -47,11 +47,12 @@ export function Settlements() {
     setDownloading(id);
     try {
       const blob = await downloadSettlementCsv(settings, id);
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
+      link.href = url;
       link.download = `${id}.csv`;
       link.click();
-      URL.revokeObjectURL(link.href);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return expire();
       notify("Chưa tải được tệp. Hãy thử lại.", "danger");

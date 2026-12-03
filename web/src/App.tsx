@@ -19,11 +19,11 @@ import type { Me, PublicConfig } from "./types";
 type State =
   | { kind: "loading" }
   | { kind: "signed-out"; message?: string }
-  | { kind: "forbidden" }
+  | { kind: "forbidden"; reason: "not-staff" | "not-assessor" }
   | { kind: "ready"; me: Me }
   | { kind: "error" };
 
-const ROLE_LABEL: Record<string, string> = { "claims-assessor": "Giám định viên" };
+const ROLE_LABEL: Record<string, string> = { "claims-assessor": "Giám định viên", clerk: "Nhân viên bảo hiểm" };
 
 const NAV: NavGroup[] = [
   {
@@ -67,10 +67,14 @@ export function App() {
           history.replaceState(null, "", "/");
         }
         if (!signedIn) return setState({ kind: "signed-out" });
-        setState({ kind: "ready", me: await getMe(oidc) });
+        const me = await getMe(oidc);
+        if (cancelled) return;
+        const canAssess = me.canAssess ?? me.role === "claims-assessor";
+        if (!canAssess) return setState({ kind: "forbidden", reason: "not-assessor" });
+        setState({ kind: "ready", me });
       } catch (error) {
         if (cancelled) return;
-        if (error instanceof ApiError && error.status === 403) setState({ kind: "forbidden" });
+        if (error instanceof ApiError && error.status === 403) setState({ kind: "forbidden", reason: "not-staff" });
         else if (error instanceof ApiError && error.status === 401) { clearSession(); setState({ kind: "signed-out" }); }
         else setState({ kind: "error" });
       }
@@ -88,25 +92,36 @@ export function App() {
   if (state.kind === "loading") return <div className="mx-auto max-w-3xl p-8"><Skeleton lines={4} /></div>;
   if (state.kind === "error") return <div className="mx-auto max-w-xl p-8"><ErrorState onRetry={() => location.reload()}>Không kết nối được máy chủ Bảo hiểm hoặc Junctura. Thử lại sau.</ErrorState></div>;
   if (state.kind === "forbidden") {
-    return <div className="mx-auto max-w-xl space-y-4 p-8"><PermissionState>Tài khoản này không thuộc nhân viên bảo hiểm nên không xem được.</PermissionState><Button variant="secondary" onClick={signOut}>Đăng xuất</Button></div>;
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-4 p-8">
+        <PermissionState title={state.reason === "not-assessor" ? "Tài khoản này không phải giám định viên" : undefined}>
+          {state.reason === "not-assessor"
+            ? "Liên hệ quản trị Junctura để được cấp quyền giám định hồ sơ."
+            : "Tài khoản này không thuộc nhân viên bảo hiểm nên không xem được."}
+        </PermissionState>
+        <Button variant="secondary" onClick={signOut}>Đăng xuất</Button>
+      </main>
+    );
   }
   if (state.kind === "signed-out") {
     const signIn = () => settings && startLogin(settings);
     if (state.message) {
-      return <SignInPage signInLabel="Đăng nhập" product="Insurance" subtitle="Đăng nhập bằng tài khoản Junctura của giám định viên." onSignIn={signIn} onBack={() => location.reload()} message={state.message}
+      return <SignInPage signInLabel="Đăng nhập" product="Insurance" subtitle="Đăng nhập bằng tài khoản Junctura của giám định viên." onSignIn={signIn} onBack={() => setState({ kind: "signed-out" })} message={state.message}
         note={config ? `${config.facility}. Mật khẩu chỉ nhập trên trang của Junctura.` : undefined} />;
     }
     return <Landing facility={config?.facility} onSignIn={signIn} />;
   }
 
   const me = state.me;
+  const decodeClaimId = (segment: string) => { try { return decodeURIComponent(segment); } catch { return null; } };
   const claimMatch = CLAIM_PATH.exec(path);
+  const claimId = claimMatch ? decodeClaimId(claimMatch[1]) : null;
   const page = path === "/"
     ? <Queue />
     : path === "/doi-chieu"
       ? <NextClaim />
-      : claimMatch
-        ? <ClaimPage claimId={decodeURIComponent(claimMatch[1])} />
+      : claimId !== null
+        ? <ClaimPage claimId={claimId} />
         : path === "/quyet-toan"
           ? <Settlements />
           : path === "/bao-cao"
@@ -117,9 +132,9 @@ export function App() {
 
   return (
     <SessionProvider value={{ settings: settings!, facility: config!.facility, expire, setCrumbs }}>
-      <AppShell product="Insurance" nav={NAV} current={claimMatch ? "/doi-chieu" : path} onNavigate={navigate} breadcrumbs={crumbs}
+      <AppShell product="Insurance" nav={NAV} current={claimId !== null ? "/doi-chieu" : path} onNavigate={navigate} breadcrumbs={crumbs}
         unit={{ name: "Junctura Insurance", stations: [{ id: "main", name: "Giám định bảo hiểm y tế" }] }}
-        user={{ name: me.displayName, role: ROLE_LABEL[me.role] ?? me.role }} onSignOut={signOut}>
+        user={{ name: me.displayName, role: ROLE_LABEL[me.role] ?? "Nhân viên bảo hiểm" }} onSignOut={signOut}>
         {page}
       </AppShell>
     </SessionProvider>
