@@ -47,7 +47,7 @@ export function useRemote<T>(load: (signal: AbortSignal) => Promise<T>, deps: De
   }, [...deps, attempt]);
   return {
     state,
-    reload: () => setAttempt(value => value + 1),
+    reload: () => { silent.current = false; setAttempt(value => value + 1); },
     refresh: () => { silent.current = true; setAttempt(value => value + 1); },
   };
 }

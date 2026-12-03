@@ -3,7 +3,7 @@
 import { Button, Card, DataTable, EmptyState, PageHeader, StatStrip, useToast, type Column } from "@junctura/health-ui";
 import { Download } from "lucide-react";
 import { useState } from "react";
-import { downloadReportCsv, getReport } from "./api";
+import { ApiError, downloadReportCsv, getReport } from "./api";
 import { formatRate, formatVnd, monthLabel } from "./format";
 import { MonthlyChart } from "./parts";
 import { Remote, useRemote, useSession } from "./session";
@@ -32,13 +32,14 @@ export function Reports() {
     setBusy(true);
     try {
       const blob = await downloadReportCsv(settings);
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
+      link.href = url;
       link.download = "bao-cao-giam-dinh.csv";
       link.click();
-      URL.revokeObjectURL(link.href);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      if ((error as { status?: number }).status === 401) return expire();
+      if (error instanceof ApiError && error.status === 401) return expire();
       notify("Chưa tải được báo cáo. Hãy thử lại.", "danger");
     } finally {
       setBusy(false);
@@ -48,7 +49,9 @@ export function Reports() {
   return (
     <div className="space-y-6">
       <PageHeader title="Báo cáo giám định" description="Tỷ lệ không khớp theo tháng gửi, tiền đã chấp nhận (sau giảm trừ), đã từ chối, đã quyết toán và hồ sơ quá hạn."
-        actions={<Button variant="secondary" loading={busy} icon={<Download aria-hidden className="size-4" />} onClick={() => void download()}>Tải CSV</Button>} />
+        actions={state.status === "ready"
+          ? <Button variant="secondary" loading={busy} disabled={state.data.months.length === 0} icon={<Download aria-hidden className="size-4" />} onClick={() => void download()}>Tải CSV</Button>
+          : undefined} />
       <Remote state={state} reload={reload}>{report => (
         <>
           <StatStrip items={[

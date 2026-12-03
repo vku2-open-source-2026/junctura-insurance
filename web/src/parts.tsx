@@ -20,15 +20,17 @@ export function MonthlyChart({ months }: { months: ReportResult["months"] }) {
   const max = Math.max(1, ...months.map(row => row.checked));
   return (
     <figure className="space-y-3">
-      <div role="img" aria-label={`Hồ sơ đã đối chiếu theo tháng: ${months.map(row => `tháng ${monthLabel(row.month)} có ${row.checked}, ${row.mismatches} không khớp`).join("; ")}.`} className="flex h-36 items-end gap-3">
+      <div role="img" aria-label={`Hồ sơ đã đối chiếu theo tháng: ${months.map(row => `tháng ${monthLabel(row.month)} có ${row.checked}, ${row.mismatches} không khớp`).join("; ")}.`} className="flex items-end gap-3 overflow-x-auto pb-1">
         {months.map(row => (
-          <div key={row.month} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-            <span className="text-xs text-muted">{row.checked}</span>
-            <div className="flex w-full max-w-14 flex-col-reverse overflow-hidden rounded-t-md bg-line" style={{ height: `${row.checked === 0 ? 3 : Math.max(8, Math.round((row.checked / max) * 100))}%` }}>
-              {row.checked > 0 && <div className="bg-brand" style={{ height: `${((row.checked - row.mismatches) / row.checked) * 100}%` }} />}
-              {row.mismatches > 0 && <div className="bg-warn" style={{ height: `${(row.mismatches / row.checked) * 100}%` }} />}
+          <div key={row.month} className="flex min-w-14 flex-1 flex-col items-center gap-1">
+            <span className="text-xs tabular-nums text-muted">{row.checked}</span>
+            <div className="flex h-28 w-full items-end justify-center">
+              <div className="flex w-full max-w-14 flex-col-reverse overflow-hidden rounded-t-md bg-line" style={{ height: `${row.checked === 0 ? 3 : Math.max(8, Math.round((row.checked / max) * 100))}%` }}>
+                {row.checked > 0 && <div className="bg-brand" style={{ height: `${((row.checked - row.mismatches) / row.checked) * 100}%` }} />}
+                {row.mismatches > 0 && <div className="bg-warn" style={{ height: `${(row.mismatches / row.checked) * 100}%` }} />}
+              </div>
             </div>
-            <span className="text-xs text-muted">{monthLabel(row.month)}</span>
+            <span className="whitespace-nowrap text-xs text-muted">{monthLabel(row.month)}</span>
           </div>
         ))}
       </div>

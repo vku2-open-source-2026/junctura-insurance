@@ -4,7 +4,7 @@ import { Button, EmptyState, Skeleton } from "@junctura/health-ui";
 import { useEffect } from "react";
 import { getClaims } from "./api";
 import { nextOpenClaim } from "./format";
-import { Link, navigate } from "./router";
+import { navigate } from "./router";
 import { Remote, useRemote, useSession } from "./session";
 
 /** "Đối chiếu" in the menu: goes straight to the next claim that still needs work. */
@@ -18,7 +18,7 @@ export function NextClaim() {
   }, [next]);
   return (
     <Remote state={state} reload={reload}>{() => next ? <Skeleton lines={3} /> : (
-      <EmptyState title="Không còn hồ sơ cần xử lý" action={<Link to="/"><Button variant="secondary">Về hàng chờ</Button></Link>}>Mọi yêu cầu thanh toán đã có quyết định.</EmptyState>
+      <EmptyState title="Không còn hồ sơ cần xử lý" action={<Button variant="secondary" onClick={() => navigate("/")}>Về hàng chờ</Button>}>Mọi yêu cầu thanh toán đã có quyết định.</EmptyState>
     )}</Remote>
   );
 }

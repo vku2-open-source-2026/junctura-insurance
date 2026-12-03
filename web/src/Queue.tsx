@@ -50,7 +50,7 @@ const COLUMNS: Column<Claim>[] = [
 
 export function Queue() {
   const { settings } = useSession();
-  const { state, reload } = useRemote(signal => getClaims(settings, signal), [settings]);
+  const { state, reload, refresh } = useRemote(signal => getClaims(settings, signal), [settings]);
   const [view, setView] = useState<View>("open");
   const [facility, setFacility] = useState("");
   const [amount, setAmount] = useState<Amount>("");
@@ -76,7 +76,7 @@ export function Queue() {
             { label: "Không khớp", value: queue.counts.mismatch, tone: queue.counts.mismatch > 0 ? "warn" : "neutral" },
             { label: "Đã quyết định", value: queue.counts.accepted + queue.counts.rejected, tone: "ok" },
           ]} />
-          <BatchVerify claims={queue.items} onDone={reload} />
+          <BatchVerify claims={queue.items} onDone={refresh} />
           <div className="flex flex-wrap items-end gap-4">
             <SegmentedControl label="Hiển thị" value={view} onChange={setView} options={[
               { value: "open", label: "Cần xử lý", count: queue.open },
@@ -96,7 +96,7 @@ export function Queue() {
           </div>
           <Card>
             <DataTable caption="Yêu cầu thanh toán" columns={COLUMNS} rows={rows} rowKey={row => row.claimId} onRowClick={row => navigate(`/doi-chieu/${encodeURIComponent(row.claimId)}`)}
-              empty={<EmptyState title="Không có hồ sơ nào">{view === "open" ? "Mọi hồ sơ đã có quyết định. Xem tab Đã quyết định hoặc Báo cáo." : view === "overdue" ? "Không có hồ sơ nào quá hạn." : "Không có hồ sơ khớp bộ lọc. Thử bỏ bớt điều kiện."}</EmptyState>} />
+              empty={<EmptyState title="Không có hồ sơ nào">{(query.trim() !== "" || facility !== "" || amount !== "") ? "Không có hồ sơ khớp bộ lọc. Thử bỏ bớt điều kiện." : view === "open" ? "Mọi hồ sơ đã có quyết định. Xem tab Đã quyết định hoặc Báo cáo." : view === "overdue" ? "Không có hồ sơ nào quá hạn." : "Không có hồ sơ khớp bộ lọc. Thử bỏ bớt điều kiện."}</EmptyState>} />
           </Card>
         </>
       )}</Remote>

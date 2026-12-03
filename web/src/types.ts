@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export interface PublicConfig { issuer: string; clientId: string; facility: string }
-export interface Me { username: string; displayName: string; role: string }
+export interface Me { username: string; displayName: string; role: string; canAssess?: boolean }
 
 export type ClaimStatus = "new" | "match" | "mismatch" | "explain" | "accepted" | "rejected";
 export type DecisionKind = "accepted" | "rejected" | "explain";

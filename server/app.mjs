@@ -299,7 +299,7 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
       return send(res, 401, { error: "unauthenticated" }, { "www-authenticate": "Bearer" });
     }
     if (!user) return send(res, 403, { error: "not-insurance-staff" });
-    if (url.pathname === "/api/me") return send(res, 200, user);
+    if (url.pathname === "/api/me") return send(res, 200, { ...user, canAssess: user.role === ASSESSOR_ROLE });
 
     const claimMatch = CLAIM_ROUTE.exec(url.pathname);
     const csvMatch = SETTLEMENT_CSV_ROUTE.exec(url.pathname);
@@ -337,7 +337,13 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
         return send(res, 405, { error: "method-not-allowed" }, { allow: allowed });
       }
       if (url.pathname.startsWith("/api/")) return await api(req, res, url);
-      return serveStatic(res, decodeURIComponent(url.pathname));
+      let pathname;
+      try {
+        pathname = decodeURIComponent(url.pathname);
+      } catch {
+        return send(res, 400, { error: "invalid-request" });
+      }
+      return serveStatic(res, pathname);
     } catch (error) {
       console.error(error);
       if (!res.headersSent) send(res, 500, { error: "internal-error" });
