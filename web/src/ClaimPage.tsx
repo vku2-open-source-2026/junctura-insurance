@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { AlertBanner, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader, SegmentedControl, TextAreaField, TextField, Timeline, formatDate, formatDateTime, useToast, type Column, type TimelineItem } from "@junctura/health-ui";
+import { AlertBanner, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader, ProvenanceLink, SegmentedControl, TextAreaField, TextField, Timeline, formatDate, formatDateTime, useToast, type Column, type TimelineItem } from "@junctura/health-ui";
 import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiError, decideClaim, getClaim, getClaims, verifyClaim } from "./api";
@@ -8,7 +8,7 @@ import { DECISION_LABEL, formatVnd, isFinal, nextOpenClaim } from "./format";
 import { DueBadge, FlagSentences, StatusBadge } from "./parts";
 import { Link, navigate } from "./router";
 import { Remote, useRemote, useSession } from "./session";
-import type { CheckOutcome, Claim, ClaimDetail, DecisionKind, RelatedClaim } from "./types";
+import type { CheckOutcome, Claim, ClaimDetail, DecisionKind, PublicConfig, RelatedClaim } from "./types";
 
 export const REASON_MIN = 3;
 export const REASON_MAX = 300;
@@ -31,7 +31,7 @@ export function outcomeMessage(outcome: CheckOutcome): { level: "info" | "notice
   }
 }
 
-export function ClaimPage({ claimId }: { claimId: string }) {
+export function ClaimPage({ claimId, provenance }: { claimId: string; provenance?: PublicConfig["provenance"] }) {
   const { settings, setCrumbs } = useSession();
   const { state, reload: retry, refresh } = useRemote(async signal => {
     try {
@@ -46,11 +46,11 @@ export function ClaimPage({ claimId }: { claimId: string }) {
   return (
     <Remote state={state} reload={retry}>{detail => detail === null ? (
       <EmptyState title="Không tìm thấy hồ sơ" action={<Button variant="secondary" onClick={() => navigate("/")}>Về hàng chờ</Button>}>Mã hồ sơ {claimId} không có trong hàng chờ.</EmptyState>
-    ) : <ClaimBody detail={detail} onChange={refresh} />}</Remote>
+    ) : <ClaimBody detail={detail} onChange={refresh} provenance={provenance} />}</Remote>
   );
 }
 
-function ClaimBody({ detail, onChange }: { detail: ClaimDetail; onChange: () => void }) {
+function ClaimBody({ detail, onChange, provenance }: { detail: ClaimDetail; onChange: () => void; provenance?: PublicConfig["provenance"] }) {
   const { claim, history, related } = detail;
   return (
     <div className="space-y-6">
@@ -68,7 +68,7 @@ function ClaimBody({ detail, onChange }: { detail: ClaimDetail; onChange: () => 
       </div>
       <DecisionCard claim={claim} onChange={onChange} />
       {related.length > 0 && <RelatedClaims related={related} />}
-      <Card title="Lịch sử hồ sơ"><ClaimHistory history={history} submittedAt={claim.submittedAt} /></Card>
+      <Card title="Lịch sử hồ sơ"><ClaimHistory history={history} submittedAt={claim.submittedAt} provenance={provenance} /></Card>
     </div>
   );
 }
@@ -266,11 +266,21 @@ function RelatedClaims({ related }: { related: RelatedClaim[] }) {
   );
 }
 
-export function ClaimHistory({ history, submittedAt }: { history: ClaimDetail["history"]; submittedAt: string }) {
+export function ClaimHistory({ history, submittedAt, provenance }: { history: ClaimDetail["history"]; submittedAt: string; provenance?: PublicConfig["provenance"] }) {
   const items: TimelineItem[] = [
-    ...history.map((entry, index): TimelineItem => entry.type === "check"
-      ? { id: `c${index}`, time: entry.at, title: `Đối chiếu: ${entry.matches ? "khớp" : "không khớp"}`, description: entry.assessorName, tone: entry.matches ? "ok" : "warn" }
-      : { id: `d${index}`, time: entry.at, title: DECISION_LABEL[entry.kind], description: `${entry.reason}${entry.assessorName ? ` · ${entry.assessorName}` : ""}`, tone: entry.kind === "accepted" ? "ok" : entry.kind === "rejected" ? "danger" : "brand" }),
+    ...history.map((entry, index): TimelineItem => {
+      const item: TimelineItem = entry.type === "check"
+        ? { id: `c${index}`, time: entry.at, title: `Đối chiếu: ${entry.matches ? "khớp" : "không khớp"}`, description: entry.assessorName, tone: entry.matches ? "ok" : "warn" }
+        : { id: `d${index}`, time: entry.at, title: DECISION_LABEL[entry.kind], description: `${entry.reason}${entry.assessorName ? ` · ${entry.assessorName}` : ""}`, tone: entry.kind === "accepted" ? "ok" : entry.kind === "rejected" ? "danger" : "brand" };
+      if (!entry.recordId || !provenance) return item;
+      return {
+        ...item,
+        title: <span className="inline-flex flex-wrap items-center gap-2">
+          {item.title}
+          <ProvenanceLink {...provenance} collection={entry.type === "check" ? "checks" : "decisions"} recordId={entry.recordId} />
+        </span>,
+      };
+    }),
     { id: "submitted", time: submittedAt, title: "Nhận yêu cầu thanh toán", tone: "neutral" },
   ];
   return <Timeline label="Lịch sử hồ sơ" items={items} />;

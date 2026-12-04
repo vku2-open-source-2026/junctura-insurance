@@ -10,7 +10,7 @@ export function storeUnavailable() {
   return error;
 }
 
-/** Lists every record body of one collection, following the v2 cursor past the 100-row page limit. */
+/** Lists record bodies with their core IDs, following the v2 cursor past the 100-row page limit. */
 export async function listRecords(client, collection) {
   const items = [];
   const seen = new Set();
@@ -24,12 +24,12 @@ export async function listRecords(client, collection) {
     const body = await response.json();
     for (const item of Array.isArray(body?.items) ? body.items : []) {
       if (!item?.data || typeof item.data !== "object" || Array.isArray(item.data)) continue;
-      if (typeof item.id === "string") {
+      if (typeof item.id === "string" && item.id !== "") {
         if (seenIds.has(item.id)) continue;
         seenIds.add(item.id);
         items.push({ ...item.data, id: item.id });
       } else {
-        items.push({ ...item.data });
+        items.push({ ...item.data, id: null });
       }
     }
     const next = typeof body?.nextCursor === "string" && body.nextCursor !== "" ? body.nextCursor : undefined;

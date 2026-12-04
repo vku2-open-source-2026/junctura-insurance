@@ -3,10 +3,10 @@
 import { appendRecord, listRecords, storeUnavailable } from "./records.mjs";
 
 /**
- * An append-only collection on the Junctura record store. Only the listed fields are kept,
- * so nothing else a caller passes can end up stored.
+ * An append-only collection on the Junctura record store. Only the listed fields are stored.
+ * Logs can opt in to returning core record IDs on reads.
  */
-export function createEventLog({ client, collection, fields, key = "claimId" }) {
+export function createEventLog({ client, collection, fields, key = "claimId", includeRecordId = false }) {
   const pick = source => Object.fromEntries(fields.map(field => [field, source?.[field]]).filter(([, value]) => value !== undefined));
   return Object.freeze({
     async add(entry) {
@@ -22,7 +22,7 @@ export function createEventLog({ client, collection, fields, key = "claimId" }) 
       try {
         return (await listRecords(client, collection))
           .filter(entry => typeof entry.at === "string" && typeof entry[key] === "string")
-          .map(pick)
+          .map(entry => includeRecordId ? { ...pick(entry), recordId: entry.id } : pick(entry))
           .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
       } catch {
         throw storeUnavailable();
@@ -38,12 +38,12 @@ export const createCallLog = ({ client }) => createEventLog({
 
 /** The newest yes/no match result per claim, kept so the queue can show it. */
 export const createChecks = ({ client }) => createEventLog({
-  client, collection: "checks", fields: ["claimId", "matches", "checkedAt", "assessor", "assessorName", "at"],
+  client, collection: "checks", includeRecordId: true, fields: ["claimId", "matches", "checkedAt", "assessor", "assessorName", "at"],
 });
 
 /** Decisions on claims: accepted, rejected or explanation requested, always with a reason. */
 export const createDecisions = ({ client }) => createEventLog({
-  client, collection: "decisions", fields: ["claimId", "kind", "reason", "amountVnd", "assessor", "assessorName", "at"],
+  client, collection: "decisions", includeRecordId: true, fields: ["claimId", "kind", "reason", "amountVnd", "assessor", "assessorName", "at"],
 });
 
 /** Payment batches: the accepted claims paid together, with the total. */

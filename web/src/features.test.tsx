@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { ToastProvider } from "@junctura/health-ui";
+import { ProvenanceLink, ToastProvider } from "@junctura/health-ui";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -43,6 +43,43 @@ const queue = (items: Claim[]): QueueResult => {
 };
 const detail = (item: Claim, history: ClaimDetail["history"] = [], related: ClaimDetail["related"] = []): ClaimDetail => ({ claim: item, history, related });
 const checked = (matches: boolean, extra: Partial<Claim> = {}) => claim({ status: matches ? "match" : "mismatch", check: { matches, checkedAt: "2026-11-20T08:00:00.000Z" }, ...extra });
+
+describe("provenance link", () => {
+  const consoleUrl = "https://console.example.test/";
+  const ownerAppId = "d6c3f715-3cc1-43ef-9ca1-d24eb100eaef";
+  const recordId = "r-1";
+  const claimHistory: ClaimDetail["history"] = [
+    { type: "decision", kind: "explain", reason: "Cần giải trình", at: "2026-11-21T08:00:00.000Z", recordId: "decision/1" },
+    { type: "check", matches: false, at: "2026-11-20T08:00:00.000Z", recordId: "check/1" },
+    { type: "check", matches: true, at: "2026-11-19T08:00:00.000Z", recordId: null },
+  ];
+
+  it("links each stored history row to its own collection and record", async () => {
+    vi.mocked(getClaim).mockResolvedValue(detail(claim(), claimHistory));
+    wrap(<ClaimPage claimId="HS-2026-00987" provenance={{ consoleUrl, ownerAppId }} />);
+    const timeline = await screen.findByRole("list", { name: "Lịch sử hồ sơ" });
+    const rows = within(timeline).getAllByRole("listitem");
+    const decisionLink = within(rows[0]).getByRole("link", { name: "Xem nguồn gốc của decision/1" });
+    const checkLink = within(rows[1]).getByRole("link", { name: "Xem nguồn gốc của check/1" });
+    expect(decisionLink.textContent).toBe("Xem nguồn gốc");
+    expect(decisionLink.getAttribute("href")).toBe(`https://console.example.test/#/lineage?ownerAppId=${ownerAppId}&collection=decisions&id=decision%2F1`);
+    expect(checkLink.getAttribute("href")).toBe(`https://console.example.test/#/lineage?ownerAppId=${ownerAppId}&collection=checks&id=check%2F1`);
+    expect(within(rows[2]).queryByRole("link")).toBeNull();
+    expect(within(rows[3]).queryByRole("link")).toBeNull();
+  });
+
+  it("hides history links when public provenance configuration is absent", async () => {
+    vi.mocked(getClaim).mockResolvedValue(detail(claim(), claimHistory));
+    wrap(<ClaimPage claimId="HS-2026-00987" provenance={null} />);
+    const timeline = await screen.findByRole("list", { name: "Lịch sử hồ sơ" });
+    expect(within(timeline).queryByRole("link")).toBeNull();
+  });
+
+  it.each([{ consoleUrl }, { ownerAppId }])("hides the link with partial configuration %j", settings => {
+    render(<ProvenanceLink {...settings} collection="decisions" recordId={recordId} />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});
 
 describe("queue", () => {
   const items = [
@@ -193,7 +230,7 @@ describe("claim page", () => {
 
   it("shows a final decision read-only with the reason and offers the next claim", async () => {
     const done = checked(true, { status: "accepted", decision: { kind: "accepted", reason: "Khớp hồ sơ", at: "2026-11-20T09:00:00.000Z", assessorName: "Giám định viên Hùng" } });
-    vi.mocked(getClaim).mockResolvedValue(detail(done, [{ type: "decision", at: "2026-11-20T09:00:00.000Z", kind: "accepted", reason: "Khớp hồ sơ", assessorName: "Giám định viên Hùng" }]));
+    vi.mocked(getClaim).mockResolvedValue(detail(done, [{ type: "decision", at: "2026-11-20T09:00:00.000Z", kind: "accepted", reason: "Khớp hồ sơ", assessorName: "Giám định viên Hùng", recordId: null }]));
     vi.mocked(getClaims).mockResolvedValue(queue([done, claim({ claimId: "HS-NEXT" })]));
     wrap(<ClaimPage claimId="HS-2026-00987" />);
     expect(await screen.findByText(/Lý do: Khớp hồ sơ/)).toBeTruthy();

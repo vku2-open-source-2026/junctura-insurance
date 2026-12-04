@@ -214,6 +214,8 @@ Máy chủ đọc thông tin kết nối từ `.junctura/demo/junctura-insurance
 | `JUNCTURA_INSURANCE_ENV` | File thông tin kết nối khác | `<HEALTH_DIR>/.junctura/demo/junctura-insurance.env` |
 | `JUNCTURA_URL`, `JUNCTURA_APP_CLIENT_ID`, `JUNCTURA_APP_CLIENT_SECRET` | Ứng dụng gọi Junctura; bí mật chỉ ở máy chủ | từ file demo |
 | `JUNCTURA_ISSUER`, `JUNCTURA_WEB_CLIENT_ID` | Nhà cấp định danh và client đăng nhập (PKCE) của giao diện | từ file demo |
+| `JUNCTURA_CONSOLE_URL` | URL công khai của console Junctura dùng cho liên kết nguồn gốc | tùy chọn |
+| `JUNCTURA_APP_ID` | UUID công khai của ứng dụng trong Junctura dùng cho liên kết nguồn gốc | tùy chọn |
 | `PORT`, `HOST` | Địa chỉ lắng nghe | `5185`, `127.0.0.1` |
 | `INSURANCE_SLA_DAYS` | Số ngày xử lý một hồ sơ kể từ ngày gửi (1 đến 365) | `30` |
 | `INSURANCE_STATIC_DIR` | Thư mục giao diện đã build | `web/dist` |

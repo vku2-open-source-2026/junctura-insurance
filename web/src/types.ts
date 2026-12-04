@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-export interface PublicConfig { issuer: string; clientId: string; facility: string }
+export interface PublicConfig {
+  issuer: string;
+  clientId: string;
+  facility: string;
+  provenance: { consoleUrl: string; ownerAppId: string } | null;
+}
 export interface Me { username: string; displayName: string; role: string; canAssess?: boolean }
 
 export type ClaimStatus = "new" | "match" | "mismatch" | "explain" | "accepted" | "rejected";
@@ -43,8 +48,8 @@ export type CheckOutcome =
 export interface VerifyResult { result: CheckOutcome; saved: boolean; claim: Claim }
 
 export type HistoryEntry =
-  | { type: "check"; at: string; matches: boolean; assessorName?: string }
-  | { type: "decision"; at: string; kind: DecisionKind; reason: string; assessorName?: string };
+  | { type: "check"; at: string; matches: boolean; assessorName?: string; recordId: string | null }
+  | { type: "decision"; at: string; kind: DecisionKind; reason: string; assessorName?: string; recordId: string | null };
 export interface RelatedClaim { claimId: string; submittedAt: string; requestedAmountVnd: number; status: ClaimStatus; approvedAmountVnd: number | null }
 export interface ClaimDetail { claim: Claim; history: HistoryEntry[]; related: RelatedClaim[] }
 

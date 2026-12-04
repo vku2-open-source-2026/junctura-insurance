@@ -121,7 +121,7 @@ export function App() {
     : path === "/doi-chieu"
       ? <NextClaim />
       : claimId !== null
-        ? <ClaimPage claimId={claimId} />
+        ? <ClaimPage claimId={claimId} provenance={config?.provenance} />
         : path === "/quyet-toan"
           ? <Settlements />
           : path === "/bao-cao"

@@ -153,8 +153,8 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
     try {
       const events = await stores();
       const history = [
-        ...events.checks.filter(entry => entry.claimId === request.claimId).map(entry => ({ type: "check", at: entry.at, matches: entry.matches, assessorName: entry.assessorName })),
-        ...events.decisions.filter(entry => entry.claimId === request.claimId).map(entry => ({ type: "decision", at: entry.at, kind: entry.kind, reason: entry.reason, assessorName: entry.assessorName })),
+        ...events.checks.filter(entry => entry.claimId === request.claimId).map(entry => ({ type: "check", at: entry.at, matches: entry.matches, assessorName: entry.assessorName, recordId: entry.recordId ?? null })),
+        ...events.decisions.filter(entry => entry.claimId === request.claimId).map(entry => ({ type: "decision", at: entry.at, kind: entry.kind, reason: entry.reason, assessorName: entry.assessorName, recordId: entry.recordId ?? null })),
       ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
       const all = buildAll(events);
       return send(res, 200, { claim: all.items.find(item => item.claimId === request.claimId), history, related: relatedClaims(data, all.items, request.claimId) });
@@ -289,7 +289,7 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
 
   async function api(req, res, url) {
     if (url.pathname === "/api/config") {
-      return send(res, 200, { issuer: config.issuer, clientId: config.webClientId, facility: data.facility });
+      return send(res, 200, { issuer: config.issuer, clientId: config.webClientId, facility: data.facility, provenance: config.provenance ?? null });
     }
     let user;
     try {

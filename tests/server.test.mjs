@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SUBJECTS, answerOk, fakeCapabilities, memoryStores, startApp } from "./helpers.mjs";
+import { createApp } from "../server/app.mjs";
+import { loadConfig } from "../server/config.mjs";
+import { buildInsuranceData } from "../server/data.mjs";
+import { ASSESSOR, ISSUER, SUBJECTS, answerOk, fakeCapabilities, fixture, memoryStores, startApp } from "./helpers.mjs";
 
 const CLAIM = "HS-2026-00001";
 
@@ -11,12 +14,37 @@ async function withApp(options, run) {
   try { await run(app); } finally { await app.close(); }
 }
 
-test("the public config exposes only the issuer, the web client and the facility", async () => {
+test("the public config exposes only public settings", async () => {
   await withApp({}, async ({ call }) => {
     const { status, json } = await call("/api/config", { auth: null });
     assert.equal(status, 200);
-    assert.deepEqual(Object.keys(json).sort(), ["clientId", "facility", "issuer"]);
+    assert.deepEqual(Object.keys(json).sort(), ["clientId", "facility", "issuer", "provenance"]);
+    assert.equal(json.provenance, null);
   });
+});
+
+test("public provenance settings require both environment variables", async () => {
+  const consoleUrl = "https://console.example.test";
+  const ownerAppId = "d6c3f715-3cc1-43ef-9ca1-d24eb100eaef";
+  const env = { JUNCTURA_ISSUER: "https://id.example.test", JUNCTURA_WEB_CLIENT_ID: "web-client" };
+  const cases = [
+    [{}, null],
+    [{ JUNCTURA_CONSOLE_URL: consoleUrl }, null],
+    [{ JUNCTURA_APP_ID: ownerAppId }, null],
+    [{ JUNCTURA_CONSOLE_URL: consoleUrl, JUNCTURA_APP_ID: ownerAppId }, { consoleUrl, ownerAppId }],
+  ];
+  for (const [settings, expected] of cases) {
+    const config = loadConfig({ env: { ...env, ...settings }, cwd: "/nonexistent" });
+    assert.deepEqual(config.provenance, expected);
+    const handle = createApp({ config, data: { facility: "Test facility" } });
+    const response = {};
+    await handle({ method: "GET", url: "/api/config" }, {
+      writeHead(status) { response.status = status; },
+      end(body) { response.json = JSON.parse(body); },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json.provenance, expected);
+  }
 });
 
 test("sign-in is required, and only this application's assessors get in", async () => {
@@ -44,6 +72,33 @@ test("the queue lists the claims newest first and never exposes the member ident
     for (const subject of Object.values(SUBJECTS)) assert.ok(!text.includes(subject), "member identifier leaked");
     assert.equal(json.items[0].memberRef, "…1B2C3D".replace("1B2C3D", SUBJECTS.a.replaceAll("-", "").slice(-6).toUpperCase()));
   });
+});
+
+test("claim history returns core record IDs or null when a record has no core ID", async () => {
+  const stores = memoryStores();
+  const checkAt = "2026-11-20T08:00:00.000Z";
+  const decisionAt = "2026-11-20T09:00:00.000Z";
+  const sampleAt = "2026-11-19T09:00:00.000Z";
+  const check = await stores.client.createRecord("checks", { claimId: CLAIM, matches: true, at: checkAt, id: "body-id" });
+  const decision = await stores.client.createRecord("decisions", { claimId: CLAIM, kind: "accepted", reason: "Số tiền khớp", at: decisionAt });
+  stores.client.records.push({ collection: "checks", data: { claimId: CLAIM, matches: false, at: sampleAt, id: "body-id", recordId: "body-record-id" } });
+  const handle = createApp({
+    config: { issuer: ISSUER },
+    data: buildInsuranceData(fixture),
+    verifier: async () => ({ preferred_username: ASSESSOR }),
+    ...stores,
+  });
+  const response = {};
+  await handle({ method: "GET", url: `/api/claims/${CLAIM}`, headers: { authorization: "Bearer test" } }, {
+    writeHead(status) { response.status = status; },
+    end(body) { response.json = JSON.parse(body); },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.json.history, [
+    { type: "decision", at: decisionAt, kind: "accepted", reason: "Số tiền khớp", recordId: decision.id },
+    { type: "check", at: checkAt, matches: true, recordId: check.id },
+    { type: "check", at: sampleAt, matches: false, recordId: null },
+  ]);
 });
 
 test("checking a claim asks Junctura for the member with purpose claim_review and records only the yes or no", async () => {
