@@ -9,6 +9,9 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 
 ## Unreleased
 
+- Add optional public Junctura provenance settings.
+- Link claim history checks and decisions to their stored records in Junctura.
+
 ## [0.2.1] - 2026-12-01
 
 - Document the three-tier model (Insurance and junctura-health on Layer 3) and add a `check:storage` guard against local server persistence.
