@@ -9,6 +9,8 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-04
+
 - Add optional public Junctura provenance settings.
 - Link claim history checks and decisions to their stored records in Junctura.
 
