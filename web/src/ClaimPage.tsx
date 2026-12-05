@@ -3,7 +3,7 @@
 import { AlertBanner, Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader, ProvenanceLink, TextAreaField, TextField, Timeline, formatDate, formatDateTime, useToast, type Column, type TimelineItem } from "@junctura/health-ui";
 import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { ApiError, decideClaim, getClaim, getClaims, verifyClaim, type ClaimDetail, type VerificationOutcome } from "./api";
+import { ApiError, decideClaim, getClaim, getClaims, recordExplanationReceipt, verifyClaim, type ClaimDetail, type VerificationOutcome } from "./api";
 import { DECISION_LABEL, OUTCOME, formatVnd, isFinal, nextOpenClaim } from "./format";
 import { DueBadge, FlagSentences, StatusBadge } from "./parts";
 import { Link, navigate } from "./router";
@@ -12,6 +12,10 @@ import type { Claim, DecisionKind, PublicConfig, RelatedClaim } from "./types";
 
 export const REASON_MIN = 10;
 export const REASON_MAX = 300;
+const NOTE_MIN = 3;
+const NOTE_MAX = 500;
+const EXPLANATION_CONTACT = "Bệnh viện sẽ được liên hệ ngoài hệ thống; ứng dụng chưa gửi tự động";
+const EXPLANATION_RECEIVED_LABEL = "Đã nhận giải trình";
 
 /** What the assessor is told for each answer Junctura can give. */
 export function outcomeMessage(outcome: VerificationOutcome): { level: "info" | "notice" | "warning" | "critical"; title: string; text: ReactNode } {
@@ -19,7 +23,7 @@ export function outcomeMessage(outcome: VerificationOutcome): { level: "info" | 
     case "ok":
       return outcome.matches
         ? { level: "info", title: "Khớp", text: "Số tiền và hồ sơ khớp với cơ sở điều trị. Bạn có thể chấp nhận hồ sơ." }
-        : { level: "warning", title: "Không khớp", text: "Hồ sơ hoặc số tiền khác với cơ sở điều trị. Bạn không nhận được lý do chi tiết; có thể từ chối hoặc yêu cầu giải trình." };
+        : { level: "warning", title: "Không khớp", text: "Hồ sơ hoặc số tiền khác với dữ liệu của cơ sở điều trị. Kết quả đối chiếu không có lý do chi tiết." };
     case "no-consent":
       return { level: "warning", title: "Thiếu đồng thuận", text: <><strong>Thành viên chưa đồng ý</strong> cho Bảo hiểm đối chiếu chi phí. Nhờ họ đồng ý trong MyHealth rồi đối chiếu lại.</> };
     case "timeout":
@@ -68,9 +72,10 @@ function ClaimBody({ detail, onChange, provenance }: { detail: ClaimDetail; onCh
         <ClaimFacts claim={claim} />
         <CheckCard claim={claim} onChange={onChange} />
       </div>
+      {claim.status === "explain" && <ExplanationCard claim={claim} onChange={onChange} />}
       <DecisionCard claim={claim} onChange={onChange} />
       {related.length > 0 && <RelatedClaims related={related} />}
-      <Card title="Lịch sử hồ sơ"><ClaimHistory history={history} submittedAt={claim.submittedAt} provenance={provenance} /></Card>
+      <Card title="Lịch sử hồ sơ"><ClaimHistory history={history} receipts={detail.explanationReceipts} submittedAt={claim.submittedAt} provenance={provenance} /></Card>
     </div>
   );
 }
@@ -148,10 +153,56 @@ function CheckCard({ claim, onChange }: { claim: Claim; onChange: () => void }) 
   );
 }
 
+function ExplanationCard({ claim, onChange }: { claim: Claim; onChange: () => void }) {
+  const { settings, expire } = useSession();
+  const { notify } = useToast();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const length = [...note.trim()].length;
+  const valid = length >= NOTE_MIN && length <= NOTE_MAX;
+
+  const submit = async () => {
+    if (!valid || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await recordExplanationReceipt(settings, claim.claimId, note.trim());
+      notify("Đã lưu ghi chú nhận giải trình.", "ok");
+      setNote("");
+      onChange();
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) return expire();
+      if (failure instanceof ApiError && failure.status === 409) {
+        setError("Hồ sơ không còn chờ giải trình.");
+        onChange();
+      } else {
+        setError("Chưa lưu được ghi chú. Hãy thử lại.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title="Yêu cầu giải trình đã ghi nhận">
+      <form className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(); }}>
+        <p className="text-base text-ink-2">{EXPLANATION_CONTACT}.</p>
+        {claim.decision && <p className="text-sm text-muted">Ghi nhận lúc {formatDateTime(claim.decision.at)}{claim.decision.assessorName && ` · ${claim.decision.assessorName}`}</p>}
+        <TextAreaField label="Ghi chú giải trình" required value={note} onChange={event => setNote(event.target.value)} rows={3}
+          hint={`${length}/${NOTE_MAX} ký tự. Nhập ít nhất ${NOTE_MIN} ký tự.`}
+          error={length > NOTE_MAX ? `Tối đa ${NOTE_MAX} ký tự.` : undefined} />
+        {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+        <Button type="submit" loading={busy} disabled={!valid}>{EXPLANATION_RECEIVED_LABEL}</Button>
+      </form>
+    </Card>
+  );
+}
+
 function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void }) {
   const { settings, expire } = useSession();
   const { notify } = useToast();
-  const [kind, setKind] = useState<DecisionKind | null>(null);
+  const [chosenKind, setKind] = useState<DecisionKind | null>(null);
   const [reason, setReason] = useState("");
   const [amount, setAmount] = useState(String(claim.requestedAmountVnd));
   const [confirming, setConfirming] = useState(false);
@@ -202,6 +253,8 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
     );
   }
 
+  const canRequestExplanation = claim.status !== "explain";
+  const kind = chosenKind === "explain" && !canRequestExplanation ? null : chosenKind;
   const length = [...reason.trim()].length;
   const verified = claim.check?.matches === true;
   const blocked = kind === "accepted" && !verified;
@@ -213,11 +266,11 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
   const valid = kind !== null && length >= REASON_MIN && length <= REASON_MAX && !blocked && !amountError;
 
   const submit = async () => {
-    if (!kind || !valid) return;
+    if (!kind || !valid || busy) return;
     setBusy(true);
     try {
       await decideClaim(settings, claim.claimId, { kind, reason: reason.trim(), ...(kind === "accepted" && { approvedAmountVnd: approved }) });
-      notify(kind === "explain" ? "Đã gửi yêu cầu giải trình." : `Đã ${DECISION_LABEL[kind].toLowerCase()} hồ sơ ${claim.claimId}.`, "ok");
+      notify(kind === "explain" ? "Đã ghi nhận yêu cầu giải trình" : `Đã ${DECISION_LABEL[kind].toLowerCase()} hồ sơ ${claim.claimId}.`, "ok");
       setKind(null);
       setReason("");
       setConfirming(false);
@@ -225,6 +278,12 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) return expire();
       setConfirming(false);
+      if (failure instanceof ApiError && failure.code === "explain-pending") {
+        setKind(null);
+        setError("Hồ sơ đã có yêu cầu giải trình đang chờ phản hồi.");
+        onChange();
+        return;
+      }
       setError(failure instanceof ApiError && failure.code === "not-verified" ? "Chỉ chấp nhận được hồ sơ đã đối chiếu và khớp."
         : failure instanceof ApiError && failure.code === "already-decided" ? "Hồ sơ này đã có quyết định cuối cùng. Tải lại trang."
           : "Chưa lưu được quyết định. Hãy thử lại.");
@@ -238,14 +297,14 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); setError(null); if (valid) setConfirming(true); }}>
         <fieldset className="flex flex-wrap gap-4">
           <legend className="mb-2 text-sm font-medium text-ink">Chọn quyết định</legend>
-          {(["accepted", "rejected", "explain"] as const).map(value => (
+          {(["accepted", "rejected", "explain"] as const).filter(value => value !== "explain" || canRequestExplanation).map(value => (
             <label key={value} className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input type="radio" name="decision" value={value} checked={kind === value} onChange={() => { setKind(value); setError(null); }} className="size-4 accent-brand" />
               {DECISION_LABEL[value]}
             </label>
           ))}
         </fieldset>
-        {blocked && <p className="text-sm text-muted">Chỉ chấp nhận được hồ sơ đã đối chiếu và khớp. Hãy đối chiếu trước, hoặc chọn từ chối / yêu cầu giải trình.</p>}
+        {blocked && <p className="text-sm text-muted">Chỉ chấp nhận được hồ sơ đã đối chiếu và khớp. Hãy đối chiếu trước hoặc chọn quyết định khác.</p>}
         {kind === "accepted" && (
           <TextField label="Số tiền chấp nhận (₫)" inputMode="numeric" value={amount} onChange={event => setAmount(event.target.value)} error={amountError}
             hint={reduced ? `Giảm ${formatVnd(claim.requestedAmountVnd - approved)} so với đề nghị. Nêu lý do giảm ở ô bên dưới.` : "Có thể dùng dấu chấm để phân cách hàng nghìn. Để nguyên nếu chấp nhận toàn bộ số tiền đề nghị."} />
@@ -259,7 +318,7 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
       {kind && <ConfirmDialog open={confirming} danger={kind === "rejected"} loading={busy} title={`${DECISION_LABEL[kind]} hồ sơ ${claim.claimId}?`} confirmLabel={DECISION_LABEL[kind]}
         onCancel={() => setConfirming(false)} onConfirm={() => void submit()}
         description={kind === "explain"
-          ? <>Yêu cầu cơ sở điều trị giải trình hồ sơ <strong>{claim.claimId}</strong> ({formatVnd(claim.requestedAmountVnd)}). Bạn vẫn có thể quyết định sau.</>
+          ? <>Ghi nhận yêu cầu giải trình cho hồ sơ <strong>{claim.claimId}</strong> ({formatVnd(claim.requestedAmountVnd)}). {EXPLANATION_CONTACT}.</>
           : <>{DECISION_LABEL[kind]} hồ sơ <strong>{claim.claimId}</strong>.<br />
             {kind === "accepted" ? "Số tiền chấp nhận " : "Số tiền đề nghị "}<strong>{formatVnd(kind === "accepted" ? approved : claim.requestedAmountVnd)}</strong>{reduced && <> (đề nghị {formatVnd(claim.requestedAmountVnd)})</>}.<br />
             Đây là quyết định cuối cùng, <strong>không sửa được</strong>.</>} />}
@@ -281,15 +340,24 @@ function RelatedClaims({ related }: { related: RelatedClaim[] }) {
   );
 }
 
-export function ClaimHistory({ history, submittedAt, provenance }: { history: ClaimDetail["history"]; submittedAt: string; provenance?: PublicConfig["provenance"] }) {
+export function ClaimHistory({ history, receipts = [], submittedAt, provenance }: {
+  history: ClaimDetail["history"]; receipts?: ClaimDetail["explanationReceipts"]; submittedAt: string; provenance?: PublicConfig["provenance"];
+}) {
+  const entries = [...history, ...receipts.map(entry => ({ ...entry, type: "explanation-receipt" as const }))]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const items: TimelineItem[] = [
-    ...history.map((entry, index): TimelineItem => {
-      const item: TimelineItem = entry.type === "check"
-        ? { id: `c${index}`, time: entry.at, title: `Đối chiếu: ${entry.matches ? "khớp" : "không khớp"}`, description: entry.assessorName, tone: entry.matches ? "ok" : "warn" }
-        : { id: `d${index}`, time: entry.at, title: DECISION_LABEL[entry.kind],
+    ...entries.map((entry, index): TimelineItem => {
+      let item: TimelineItem;
+      if (entry.type === "check") {
+        item = { id: `c${index}`, time: entry.at, title: `Đối chiếu: ${entry.matches ? "khớp" : "không khớp"}`, description: entry.assessorName, tone: entry.matches ? "ok" : "warn" };
+      } else if (entry.type === "explanation-receipt") {
+        item = { id: `r${index}`, time: entry.at, title: EXPLANATION_RECEIVED_LABEL, description: <>{entry.note}{entry.assessorName && ` · ${entry.assessorName}`}</>, tone: "ok" };
+      } else {
+        item = { id: `d${index}`, time: entry.at, title: DECISION_LABEL[entry.kind],
           description: <>{entry.approvedAmountVnd !== undefined && <>Số tiền chấp nhận một phần <strong>{formatVnd(entry.approvedAmountVnd)}</strong><br /></>}
             {entry.reason}{entry.assessorName && ` · ${entry.assessorName}`}</>,
           tone: entry.kind === "accepted" ? "ok" : entry.kind === "rejected" ? "danger" : "brand" };
+      }
       if (!entry.recordId || !provenance) return item;
       return {
         ...item,

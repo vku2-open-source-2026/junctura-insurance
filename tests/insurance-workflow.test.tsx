@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DisplayPrefsProvider, ToastProvider } from "@junctura/health-ui";
+import { DisplayPrefsProvider, ToastProvider, formatDateTime } from "@junctura/health-ui";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../web/src/App";
 import type { Claim } from "../web/src/types";
@@ -103,6 +103,99 @@ it("requires a choice and a trimmed reason, then previews and records the groupe
   await timeline.findByText("2.000.000 ₫");
   const posted = fetcher.mock.calls.find(([path]) => path.endsWith("/decision"))?.[1];
   expect(JSON.parse(String(posted?.body))).toEqual({ kind: "accepted", reason, approvedAmountVnd: 2000000 });
+});
+
+it("explains the manual contact, hides a pending request and records the reply in the timeline", async () => {
+  history.replaceState(null, "", claimPagePath);
+  const reason = "Cần làm rõ số tiền";
+  const note = "Bệnh viện đã xác nhận số tiền";
+  const recordedAt = "2026-11-20T09:00:00.000Z";
+  const assessorName = "Giám định viên Nguyễn An";
+  const decision = { kind: "explain" as const, reason, at: recordedAt, assessorName };
+  const receipt = { at: "2026-11-20T10:00:00.000Z", note, assessorName, recordId: "receipt" };
+  const contact = "Bệnh viện sẽ được liên hệ ngoài hệ thống; ứng dụng chưa gửi tự động.";
+  const mismatched: Claim = { ...sample, status: "mismatch", check: { matches: false, checkedAt: CHECKED_AT } };
+  let claim = mismatched;
+  let received = false;
+  const fetcher = serve((path, init) => {
+    if (path === `${detailPath}/decision`) {
+      received = JSON.parse(String(init?.body)).kind === "explain-received";
+      claim = { ...mismatched, status: received ? "mismatch" : "explain", decision };
+      return Response.json({ claim }, { status: 201 });
+    }
+    if (path === `${detailPath}/verify`) {
+      return Response.json({ claim, saved: true, result: { status: "ok", matches: false, checkedAt: CHECKED_AT } });
+    }
+    return Response.json({
+      claim, history: claim.decision ? [{ type: "decision", ...decision, recordId: "request" }] : [],
+      related: [], ...(received && { explanationReceipts: [receipt] }),
+    });
+  });
+  const user = userEvent.setup();
+  renderApp();
+  const request = "Yêu cầu giải trình";
+  await user.click(await screen.findByRole("radio", { name: request }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Lý do" }), { target: { value: reason } });
+  await user.click(screen.getByRole("button", { name: request }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText(contact, { exact: false })).toBeTruthy();
+  await user.click(dialog.getByRole("button", { name: request }));
+
+  await screen.findByText("Đã ghi nhận yêu cầu giải trình");
+  expect(screen.queryByText("Đã gửi yêu cầu giải trình.", { exact: true })).toBeNull();
+  await screen.findByText(contact);
+  expect(screen.getByText(`Ghi nhận lúc ${formatDateTime(recordedAt)} · ${assessorName}`)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Đối chiếu lại" }));
+  await screen.findByText("Hồ sơ hoặc số tiền khác với dữ liệu của cơ sở điều trị. Kết quả đối chiếu không có lý do chi tiết.");
+  expect(screen.queryByRole("radio", { name: request })).toBeNull();
+  expect(screen.queryByRole("button", { name: request })).toBeNull();
+  const input = screen.getByRole("textbox", { name: "Ghi chú giải trình" });
+  const mark = screen.getByRole<HTMLButtonElement>("button", { name: "Đã nhận giải trình" });
+  for (const value of ["  ảả  ", "ả".repeat(501)]) {
+    fireEvent.change(input, { target: { value } });
+    expect(mark.disabled).toBe(true);
+  }
+  fireEvent.change(input, { target: { value: "ả".repeat(500) } });
+  expect(mark.disabled).toBe(false);
+  fireEvent.change(input, { target: { value: `  ${note}  ` } });
+  await user.click(mark);
+
+  await screen.findByRole("radio", { name: request });
+  expect(screen.getByRole("radio", { name: "Từ chối" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Đã nhận giải trình" })).toBeNull();
+  const timeline = within(screen.getByRole("list", { name: "Lịch sử hồ sơ" }));
+  const items = timeline.getAllByRole("listitem");
+  expect(within(items[0]).getByText("Đã nhận giải trình")).toBeTruthy();
+  expect(within(items[0]).getByText(`${note} · ${assessorName}`)).toBeTruthy();
+  expect(within(items[1]).getByText(request)).toBeTruthy();
+  const posts = fetcher.mock.calls.filter(([path]) => path === `${detailPath}/decision`);
+  expect(posts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+    { kind: "explain", reason }, { kind: "explain-received", note },
+  ]);
+});
+
+it("refreshes the claim when someone has already recorded a pending request", async () => {
+  history.replaceState(null, "", claimPagePath);
+  const reason = "Cần làm rõ số tiền";
+  let requested = false;
+  serve(path => {
+    if (path === `${detailPath}/decision`) {
+      requested = true;
+      return Response.json({ error: "explain-pending" }, { status: 409 });
+    }
+    return Response.json({ claim: requested ? { ...sample, status: "explain" } : sample, history: [], related: [] });
+  });
+  const user = userEvent.setup();
+  renderApp();
+  const request = "Yêu cầu giải trình";
+  await user.click(await screen.findByRole("radio", { name: request }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Lý do" }), { target: { value: reason } });
+  await user.click(screen.getByRole("button", { name: request }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await user.click(dialog.getByRole("button", { name: request }));
+  await screen.findByText("Hồ sơ đã có yêu cầu giải trình đang chờ phản hồi.");
+  await screen.findByRole("button", { name: "Đã nhận giải trình" });
+  expect(screen.queryByRole("radio", { name: request })).toBeNull();
 });
 
 it("finds a member reference and keeps all filters when returning to or refreshing the queue", async () => {

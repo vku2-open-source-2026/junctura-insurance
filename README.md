@@ -27,7 +27,7 @@ Khi một người bệnh nộp hồ sơ thanh toán bảo hiểm y tế, giám 
 **Junctura Insurance** là ứng dụng giám định của cơ quan bảo hiểm thuộc gói Y tế [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), **Tầng 3** trong mô hình ba tầng của Junctura. Giám định viên làm ba việc:
 
 - **Đối chiếu** — gọi năng lực `claim-verify` của Hospital qua Junctura và chỉ nhận về "khớp" hoặc "không khớp".
-- **Quyết định** — chấp nhận (toàn bộ hoặc một phần), từ chối hoặc yêu cầu giải trình, mỗi quyết định có lý do.
+- **Quyết định** — chấp nhận (toàn bộ hoặc một phần), từ chối hoặc ghi nhận yêu cầu giải trình, mỗi thao tác có lý do.
 - **Quyết toán** — gom các hồ sơ đã chấp nhận thành một đợt thanh toán và xuất CSV cho kế toán.
 
 Insurance **không bao giờ thấy chẩn đoán hay chi tiết điều trị**. Người bệnh phải đồng thuận trong MyHealth thì lần đối chiếu mới thành công; thiếu đồng thuận, màn hình báo "chưa có đồng thuận", không báo "không khớp".
@@ -57,9 +57,11 @@ Tài khoản vai trò khác (người bệnh, nhân viên Clinic, Hospital, Phar
 - **Đối chiếu hàng loạt** cho các hồ sơ chưa kiểm tra: tối đa 25 mỗi lượt, từ cũ nhất, tự dừng khi Junctura không kết nối được.
 
 **Quyết định**
-- Chấp nhận, từ chối hoặc yêu cầu giải trình, mỗi quyết định có lý do 3 đến 300 ký tự và hộp xác nhận. Chỉ chấp nhận được khi lần đối chiếu mới nhất khớp.
+- Chấp nhận, từ chối hoặc ghi nhận yêu cầu giải trình. Mỗi thao tác cần lý do từ 10 đến 300 ký tự và có hộp xác nhận. Chỉ chấp nhận được khi lần đối chiếu mới nhất khớp.
 - **Chấp nhận một phần**: nhập số tiền chấp nhận thấp hơn số đề nghị (không bao giờ cao hơn); phần giảm trừ được ghi lại.
-- Chấp nhận và từ chối là cuối cùng; yêu cầu giải trình có thể được quyết định tiếp.
+- Yêu cầu giải trình được lưu trong Insurance cùng ngày giờ và người ghi nhận. Bệnh viện sẽ được liên hệ ngoài hệ thống. Ứng dụng chưa gửi tự động và ẩn lựa chọn ghi thêm yêu cầu khi hồ sơ đang chờ giải trình.
+- Khi có phản hồi, chọn **Đã nhận giải trình** và nhập ghi chú từ 3 đến 500 ký tự. Lịch sử hồ sơ lưu ghi chú, ngày giờ và người ghi nhận. Hồ sơ trở lại trạng thái theo lần đối chiếu mới nhất và có thể được quyết định tiếp. Nếu lần đối chiếu lại mới nhất khớp, hồ sơ cũng chuyển sang **Khớp**.
+- Chấp nhận và từ chối là quyết định cuối cùng.
 
 **Quyết toán và báo cáo**
 - Gom các hồ sơ đã chấp nhận thành một đợt thanh toán (`QT-yyyymmdd-nn`); mỗi hồ sơ chỉ vào một đợt, đợt đã lập không sửa được; tải CSV cho kế toán (không có thông tin điều trị).
@@ -235,13 +237,15 @@ Tất cả đường dẫn dưới `/api` cần token của giám định viên,
 | Endpoint | Mô tả |
 | --- | --- |
 | `GET /api/config`, `GET /api/me` | Cấu hình đăng nhập công khai; người dùng hiện tại |
-| `GET /api/claims`, `GET /api/claims/:id` | Hàng chờ và một hồ sơ |
+| `GET /api/claims`, `GET /api/claims/:id` | Hàng chờ và một hồ sơ. Chi tiết có thêm `explanationReceipts` khi đã ghi nhận phản hồi, với `at`, `note`, `assessorName` và `recordId` |
 | `POST /api/claims/:id/verify` | Gọi `claim-verify` rồi lưu kết quả |
-| `POST /api/claims/:id/decision` | Ghi quyết định (`accepted`, `rejected`, `explain`), lý do và, khi chấp nhận, `approvedAmountVnd` (tùy chọn) |
+| `POST /api/claims/:id/decision` | Ghi `kind` (`accepted`, `rejected`, `explain`) và `reason`, kèm `approvedAmountVnd` tùy chọn khi chấp nhận. Gửi `{"kind":"explain-received","note":"…"}` để ghi nhận phản hồi |
 | `GET /api/settlements`, `POST /api/settlements` | Hồ sơ chờ quyết toán và các đợt đã lập; lập đợt mới |
 | `GET /api/settlements/:id/csv` | Tệp CSV của một đợt |
 | `GET /api/call-log` | Nhật ký các lần gọi Junctura |
 | `GET /api/report`, `GET /api/report.csv` | Báo cáo và tệp CSV |
+
+API trả `409 explain-pending` khi ghi thêm yêu cầu cho hồ sơ đang chờ, hoặc `409 no-explain-pending` khi ghi nhận phản hồi cho hồ sơ còn mở và hiện không chờ giải trình.
 
 ## Công nghệ
 
@@ -276,7 +280,7 @@ Thư viện bên thứ ba được khai trong `package.json` và `package-lock.j
 ```text
 server/         API, cổng Junctura, hồ sơ và quyết định, báo cáo, nhật ký
 web/            giao diện React (web/src)
-tests/          kiểm thử máy chủ
+tests/          kiểm thử máy chủ và luồng giao diện
 scripts/        kiểm tra cú pháp và REUSE
 docs/           logo, ảnh chụp màn hình
 Dockerfile      ảnh container (build nhiều giai đoạn)
@@ -290,6 +294,7 @@ npm run check:storage # máy chủ không dùng SQLite hay ghi tệp dữ liệu
 npm run check:reuse   # REUSE 3.3
 npm test              # máy chủ: xác thực, hồ sơ và gợi ý, quyết định, quyết toán, báo cáo, lỗi Junctura
 npm run web:test      # giao diện: hàng chờ, hồ sơ, đối chiếu hàng loạt, quyết toán, báo cáo
+./web/node_modules/.bin/vitest run --config tests/vitest.config.mts # luồng thao tác giao diện
 ```
 
 GitHub Actions chạy cả năm lệnh ở mỗi Pull Request.

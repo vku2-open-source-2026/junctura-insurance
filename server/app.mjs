@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
-import { buildQueue, decisionBlocker, hasFinalDecision, planSettlement, relatedClaims, validDecision } from "./claims.mjs";
+import { buildQueue, decisionBlocker, EXPLANATION_RECEIVED, hasFinalDecision, planSettlement, relatedClaims, validDecision } from "./claims.mjs";
 import { AuthError } from "./jwt.mjs";
 import { buildReport, reportCsv, settlementCsv } from "./report.mjs";
 
@@ -151,15 +151,19 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
     if (!checks || !decisions) return send(res, 503, { error: "junctura-not-configured" });
     try {
       const events = await stores();
+      const claimDecisions = events.decisions.filter(entry => entry.claimId === request.claimId);
+      const explanationReceipts = claimDecisions.filter(entry => entry.kind === EXPLANATION_RECEIVED)
+        .map(entry => ({ at: entry.at, note: entry.reason, assessorName: entry.assessorName, recordId: entry.recordId ?? null }));
       const history = [
         ...events.checks.filter(entry => entry.claimId === request.claimId).map(entry => ({ type: "check", at: entry.at, matches: entry.matches, assessorName: entry.assessorName, recordId: entry.recordId ?? null })),
-        ...events.decisions.filter(entry => entry.claimId === request.claimId).map(entry => ({
+        ...claimDecisions.filter(entry => entry.kind !== EXPLANATION_RECEIVED).map(entry => ({
           type: "decision", at: entry.at, kind: entry.kind, reason: entry.reason, assessorName: entry.assessorName, recordId: entry.recordId ?? null,
           ...(entry.kind === "accepted" && Number.isInteger(entry.amountVnd) && entry.amountVnd < request.requestedAmountVnd && { approvedAmountVnd: entry.amountVnd }),
         })),
       ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
       const all = buildAll(events);
-      return send(res, 200, { claim: all.items.find(item => item.claimId === request.claimId), history, related: relatedClaims(data, all.items, request.claimId) });
+      return send(res, 200, { claim: all.items.find(item => item.claimId === request.claimId), history, related: relatedClaims(data, all.items, request.claimId),
+        ...(explanationReceipts.length > 0 && { explanationReceipts }) });
     } catch (error) {
       return storeFailure(res, error);
     }
@@ -207,7 +211,10 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
         const events = await stores();
         const blocker = decisionBlocker(claimView(request, events), decision.kind);
         if (blocker) return send(res, 409, { error: blocker });
-        const at = clock().toISOString();
+        const latestAt = Date.parse(events.decisions.find(entry => entry.claimId === request.claimId)?.at);
+        const now = clock().getTime();
+        // Keep successive actions ordered even when the clock returns the same millisecond.
+        const at = new Date(latestAt >= now ? latestAt + 1 : now).toISOString();
         await decisions.add({ claimId: request.claimId, ...decision, assessor: user.username, assessorName: user.displayName, at });
         return send(res, 201, { claim: claimView(request, await stores()) });
       } catch (error) {
