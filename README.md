@@ -173,6 +173,14 @@ Người bệnh cho phép việc này trong MyHealth với nội dung "Bảo hi�
 | Bí mật | Khóa ứng dụng chỉ ở máy chủ, không bao giờ gửi tới trình duyệt |
 | CSV an toàn | Ô bắt đầu bằng ký tự công thức được vô hiệu hóa khi xuất |
 
+## Bắt đầu theo vai
+
+Giám định viên mở **Hàng chờ giám định**, chọn hồ sơ giả lập và bấm **Đối chiếu**. Insurance gọi `claim-verify` của Hospital qua DX-OS để so thông tin chi phí.
+
+Nếu hai bộ dữ liệu trùng, kết quả mong đợi là **Khớp**. Quyết định giám định được ghi ở một bước riêng.
+
+Chọn phiên bản của app trong [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json). Tải archive mã nguồn và tệp `.sha256` từ [Releases](https://github.com/vku2-open-source-2026/junctura-insurance/releases); kiểm tra bằng `sha256sum -c` với tệp checksum trước khi giải nén. Chạy các lệnh cài và build bên dưới trong thư mục đã giải nén, rồi dùng [hướng dẫn Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) để chuẩn bị Core và dữ liệu giả lập.
+
 ## Bắt đầu nhanh
 
 **Phiên bản:** Junctura Insurance **0.3.0**, cần Junctura DX-OS **0.3.0**.

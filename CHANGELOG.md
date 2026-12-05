@@ -9,6 +9,10 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 
 ## Unreleased
 
+## 0.3.1
+
+- Document cost verification and bundle the font licenses with the browser assets.
+
 - Require an explicit claim decision and a longer reason, and confirm the formatted partial amount.
 - Show partial approvals in history, retain mismatch flags, and update the queue after a matching recheck.
 - Protect final decisions from later verification results.
