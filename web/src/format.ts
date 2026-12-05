@@ -23,11 +23,12 @@ export const STATUS: Record<ClaimStatus, { label: string; tone: Tone }> = {
 
 export const DECISION_LABEL: Record<DecisionKind, string> = { accepted: "Chấp nhận", rejected: "Từ chối", explain: "Yêu cầu giải trình" };
 
-export const OUTCOME: Record<CallOutcome, { label: string; tone: Tone }> = {
+export const OUTCOME: Record<CallOutcome | "timeout", { label: string; tone: Tone }> = {
   ok: { label: "Thành công", tone: "ok" },
   "no-consent": { label: "Chưa có đồng thuận", tone: "warn" },
   "not-authorized": { label: "Chưa được cấp quyền", tone: "warn" },
   unavailable: { label: "Không kết nối được", tone: "danger" },
+  timeout: { label: "Hết thời gian chờ Bệnh viện", tone: "warn" },
   failed: { label: "Lỗi", tone: "danger" },
   "invalid-output": { label: "Lỗi", tone: "danger" },
 };

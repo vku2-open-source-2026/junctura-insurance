@@ -9,6 +9,12 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 
 ## Unreleased
 
+- Require an explicit claim decision and a longer reason, and confirm the formatted partial amount.
+- Show partial approvals in history, retain mismatch flags, and update the queue after a matching recheck.
+- Protect final decisions from later verification results.
+- Distinguish consent refusals from hospital timeouts and stop or cancel stalled verification batches.
+- Keep queue filters when returning from a claim, and add refresh and member reference search.
+
 ## [0.3.0] - 2026-12-04
 
 - Add optional public Junctura provenance settings.

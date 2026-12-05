@@ -3,7 +3,7 @@
 
 export const DECISION_KINDS = Object.freeze(["accepted", "rejected", "explain"]);
 const FINAL = new Set(["accepted", "rejected"]);
-const REASON_MIN = 3;
+const REASON_MIN = 10;
 const REASON_MAX = 300;
 const DAY = 86_400_000;
 const VIETNAM_OFFSET = 7 * 3_600_000;
@@ -18,6 +18,8 @@ export const memberRef = subject => `…${String(subject).replaceAll("-", "").sl
 
 const newestFor = (list, claimId) => list.find(entry => entry.claimId === claimId) ?? null;
 
+export const hasFinalDecision = (decisions, claimId) => FINAL.has(newestFor(decisions, claimId)?.kind);
+
 /**
  * One claim as the browser sees it. The member's identifier stays on the server, and the
  * only thing known about the treatment is whether the claim matched: a yes or a no.
@@ -26,7 +28,8 @@ const newestFor = (list, claimId) => list.find(entry => entry.claimId === claimI
 export function buildClaim(request, { facility, checks = [], decisions = [], settlementOf = new Map(), now = new Date(), slaDays = 30 }) {
   const check = newestFor(checks, request.claimId);
   const decision = newestFor(decisions, request.claimId);
-  const status = decision ? decision.kind : check ? (check.matches ? "match" : "mismatch") : "new";
+  const resolved = decision?.kind === "explain" && check?.matches === true && Date.parse(check.at) > Date.parse(decision.at);
+  const status = decision && !resolved ? decision.kind : check ? (check.matches ? "match" : "mismatch") : "new";
   const dueMs = Date.parse(request.submittedAt) + slaDays * DAY;
   const open = !FINAL.has(status);
   const accepted = decision?.kind === "accepted";
@@ -59,7 +62,7 @@ const median = values => {
  * Plain, explainable reasons to look closer at a claim. They use only what the insurer owns
  * (amounts, dates, earlier answers), never treatment data, and never block a decision.
  */
-function addFlags(items, requestOf) {
+function addFlags(items, requestOf, troubledClaims) {
   const bySubject = new Map();
   for (const item of items) {
     const subject = requestOf(item).subject;
@@ -69,7 +72,7 @@ function addFlags(items, requestOf) {
   for (const item of items) {
     const others = (bySubject.get(requestOf(item).subject) ?? []).filter(other => other.claimId !== item.claimId);
     const near = others.filter(other => Math.abs(Date.parse(other.submittedAt) - Date.parse(item.submittedAt)) <= REPEAT_WINDOW_DAYS * DAY);
-    const troubled = others.filter(other => other.status === "mismatch" || other.status === "rejected");
+    const troubled = others.filter(other => troubledClaims.has(other.claimId));
     if (near.length > 0) item.flags.push({ code: "repeat", count: near.length, days: REPEAT_WINDOW_DAYS });
     if (typical !== null && item.requestedAmountVnd > typical * HIGH_AMOUNT_FACTOR) item.flags.push({ code: "high-amount", factor: HIGH_AMOUNT_FACTOR });
     if (troubled.length > 0) item.flags.push({ code: "history", count: troubled.length });
@@ -83,7 +86,11 @@ export function buildQueue(data, { checks = [], decisions = [], settlements = []
   const items = [...data.claims.values()]
     .map(request => buildClaim(request, { facility: data.facility, checks, decisions, settlementOf, now, slaDays }))
     .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt));
-  addFlags(items, item => data.claims.get(item.claimId));
+  const troubledClaims = new Set([
+    ...checks.filter(check => check.matches === false).map(check => check.claimId),
+    ...decisions.filter(decision => decision.kind === "rejected").map(decision => decision.claimId),
+  ]);
+  addFlags(items, item => data.claims.get(item.claimId), troubledClaims);
   const counts = { new: 0, match: 0, mismatch: 0, explain: 0, accepted: 0, rejected: 0 };
   for (const item of items) counts[item.status]++;
   const waiting = items.filter(item => item.status === "accepted" && !item.settlementId);

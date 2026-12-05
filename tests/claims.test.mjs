@@ -41,8 +41,10 @@ test("decisions: only a matching check allows accepting, and a final decision is
 });
 
 test("a decision body is cleaned and bounded by characters, not bytes", () => {
-  assert.deepEqual(validDecision({ kind: "rejected", reason: "  lý do  ", extra: 1 }, 500), { kind: "rejected", reason: "lý do", amountVnd: 500 });
-  assert.equal(validDecision({ kind: "rejected", reason: "ẩẩ" }, 500), null);
+  for (const kind of ["accepted", "rejected", "explain"]) {
+    assert.equal(validDecision({ kind, reason: "  Chưa khớp  " }, 500), null);
+    assert.deepEqual(validDecision({ kind, reason: "  Khớp hồ sơ  ", extra: 1 }, 500), { kind, reason: "Khớp hồ sơ", amountVnd: 500 });
+  }
   assert.deepEqual(validDecision({ kind: "explain", reason: "ẩ".repeat(300) }, 500)?.kind, "explain");
   assert.equal(validDecision({ kind: "explain", reason: "ẩ".repeat(301) }, 500), null);
   assert.equal(validDecision({ kind: "explain", reason: 123 }, 500), null);
@@ -93,13 +95,14 @@ test("an event log keeps only its fields and skips malformed records", async () 
 });
 
 test("only an acceptance can name an amount, and never above the request", () => {
-  assert.deepEqual(validDecision({ kind: "accepted", reason: "Trừ phần ngoài danh mục", approvedAmountVnd: 400 }, 500), { kind: "accepted", reason: "Trừ phần ngoài danh mục", amountVnd: 400 });
-  assert.equal(validDecision({ kind: "accepted", reason: "abc", approvedAmountVnd: 501 }, 500), null);
-  assert.equal(validDecision({ kind: "accepted", reason: "abc", approvedAmountVnd: 0 }, 500), null);
-  assert.equal(validDecision({ kind: "accepted", reason: "abc", approvedAmountVnd: 1.5 }, 500), null);
-  assert.equal(validDecision({ kind: "accepted", reason: "abc", approvedAmountVnd: "400" }, 500), null);
-  assert.equal(validDecision({ kind: "rejected", reason: "abc", approvedAmountVnd: 400 }, 500), null);
-  assert.equal(validDecision({ kind: "accepted", reason: "abc" }, 500).amountVnd, 500);
+  const reason = "Trừ phần ngoài danh mục";
+  assert.deepEqual(validDecision({ kind: "accepted", reason, approvedAmountVnd: 400 }, 500), { kind: "accepted", reason, amountVnd: 400 });
+  assert.equal(validDecision({ kind: "accepted", reason, approvedAmountVnd: 501 }, 500), null);
+  assert.equal(validDecision({ kind: "accepted", reason, approvedAmountVnd: 0 }, 500), null);
+  assert.equal(validDecision({ kind: "accepted", reason, approvedAmountVnd: 1.5 }, 500), null);
+  assert.equal(validDecision({ kind: "accepted", reason, approvedAmountVnd: "400" }, 500), null);
+  assert.equal(validDecision({ kind: "rejected", reason, approvedAmountVnd: 400 }, 500), null);
+  assert.equal(validDecision({ kind: "accepted", reason }, 500).amountVnd, 500);
 });
 
 test("the due date follows the submission date, and only open claims can be overdue", () => {
@@ -140,6 +143,19 @@ test("flags explain why to look closer, using only amounts, dates and earlier an
   assert.deepEqual(flags("C1"), [{ code: "high-amount", factor: 2 }]);
   assert.deepEqual(flags("B1"), []);
   assert.equal(queue.flagged, 3);
+});
+
+test("a historical mismatch still flags other claims while awaiting an explanation and after a match", () => {
+  const mismatch = { claimId: "A3", matches: false, at: "2026-10-20T08:00:00.000Z" };
+  const match = { claimId: "A3", matches: true, at: "2026-10-20T10:00:00.000Z" };
+  const decisions = [{ claimId: "A3", kind: "explain", at: "2026-10-20T09:00:00.000Z" }];
+  for (const [checks, status] of [[[mismatch], "explain"], [[match, mismatch, mismatch], "match"]]) {
+    const { items, counts } = buildQueue(flagData(), { checks, decisions });
+    assert.equal(items.find(item => item.claimId === "A3").status, status);
+    assert.equal(counts[status], 1);
+    assert.deepEqual(items.find(item => item.claimId === "A1").flags.find(flag => flag.code === "history"), { code: "history", count: 1 });
+    assert.equal(items.find(item => item.claimId === "B1").flags.some(flag => flag.code === "history"), false);
+  }
 });
 
 test("high amounts are not flagged when there are too few claims to compare", () => {

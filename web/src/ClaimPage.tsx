@@ -1,27 +1,29 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { AlertBanner, Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader, ProvenanceLink, SegmentedControl, TextAreaField, TextField, Timeline, formatDate, formatDateTime, useToast, type Column, type TimelineItem } from "@junctura/health-ui";
+import { AlertBanner, Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader, ProvenanceLink, TextAreaField, TextField, Timeline, formatDate, formatDateTime, useToast, type Column, type TimelineItem } from "@junctura/health-ui";
 import { ArrowLeft, ArrowRight, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
-import { ApiError, decideClaim, getClaim, getClaims, verifyClaim } from "./api";
-import { DECISION_LABEL, formatVnd, isFinal, nextOpenClaim } from "./format";
+import { useEffect, useState, type ReactNode } from "react";
+import { ApiError, decideClaim, getClaim, getClaims, verifyClaim, type ClaimDetail, type VerificationOutcome } from "./api";
+import { DECISION_LABEL, OUTCOME, formatVnd, isFinal, nextOpenClaim } from "./format";
 import { DueBadge, FlagSentences, StatusBadge } from "./parts";
 import { Link, navigate } from "./router";
 import { Remote, useRemote, useSession } from "./session";
-import type { CheckOutcome, Claim, ClaimDetail, DecisionKind, PublicConfig, RelatedClaim } from "./types";
+import type { Claim, DecisionKind, PublicConfig, RelatedClaim } from "./types";
 
-export const REASON_MIN = 3;
+export const REASON_MIN = 10;
 export const REASON_MAX = 300;
 
 /** What the assessor is told for each answer Junctura can give. */
-export function outcomeMessage(outcome: CheckOutcome): { level: "info" | "notice" | "warning" | "critical"; title: string; text: string } {
+export function outcomeMessage(outcome: VerificationOutcome): { level: "info" | "notice" | "warning" | "critical"; title: string; text: ReactNode } {
   switch (outcome.status) {
     case "ok":
       return outcome.matches
         ? { level: "info", title: "Khớp", text: "Số tiền và hồ sơ khớp với cơ sở điều trị. Bạn có thể chấp nhận hồ sơ." }
         : { level: "warning", title: "Không khớp", text: "Hồ sơ hoặc số tiền khác với cơ sở điều trị. Bạn không nhận được lý do chi tiết; có thể từ chối hoặc yêu cầu giải trình." };
     case "no-consent":
-      return { level: "warning", title: "Thành viên chưa đồng ý", text: "Thành viên chưa cho phép Bảo hiểm đối chiếu chi phí. Nhờ họ cấp đồng thuận trong MyHealth rồi đối chiếu lại." };
+      return { level: "warning", title: "Thiếu đồng thuận", text: <><strong>Thành viên chưa đồng ý</strong> cho Bảo hiểm đối chiếu chi phí. Nhờ họ đồng ý trong MyHealth rồi đối chiếu lại.</> };
+    case "timeout":
+      return { level: "warning", title: OUTCOME.timeout.label, text: "Bệnh viện chưa trả lời kịp. Hãy đối chiếu lại sau." };
     case "unavailable":
       return { level: "notice", title: "Chưa đối chiếu được", text: "Chưa kết nối được Junctura hoặc cơ sở điều trị chưa cung cấp dịch vụ đối chiếu. Hồ sơ chưa bị coi là khớp hay không khớp. Thử lại sau." };
     case "not-authorized":
@@ -96,17 +98,17 @@ function ClaimFacts({ claim }: { claim: Claim }) {
 function CheckCard({ claim, onChange }: { claim: Claim; onChange: () => void }) {
   const { settings, expire } = useSession();
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<{ value: CheckOutcome; saved: boolean } | null>(null);
-  const [failure, setFailure] = useState(false);
+  const [outcome, setOutcome] = useState<{ value: VerificationOutcome; saved: boolean } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const decided = isFinal(claim.status);
 
   useEffect(() => {
-    if (decided) { setOutcome(null); setFailure(false); }
+    if (decided) { setOutcome(null); setFailure(null); }
   }, [decided]);
 
   const run = async () => {
     setBusy(true);
-    setFailure(false);
+    setFailure(null);
     try {
       const answer = await verifyClaim(settings, claim.claimId);
       setOutcome({ value: answer.result, saved: answer.saved });
@@ -114,14 +116,19 @@ function CheckCard({ claim, onChange }: { claim: Claim; onChange: () => void }) 
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return expire();
       setOutcome(null);
-      setFailure(true);
+      if (error instanceof ApiError && error.code === "already-decided") {
+        setFailure("Hồ sơ này đã có quyết định cuối cùng.");
+        onChange();
+      } else {
+        setFailure("Không kết nối được máy chủ Bảo hiểm. Thử lại sau.");
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const activeOutcome = decided ? null : outcome;
-  const activeFailure = decided ? false : failure;
+  const activeFailure = decided ? null : failure;
   const shown = activeOutcome ? outcomeMessage(activeOutcome.value) : null;
   return (
     <Card title="Đối chiếu với cơ sở điều trị">
@@ -134,7 +141,7 @@ function CheckCard({ claim, onChange }: { claim: Claim; onChange: () => void }) 
         {!claim.check && !activeOutcome && <p className="text-base text-ink-2">Chưa đối chiếu. Junctura sẽ hỏi cơ sở điều trị và chỉ trả lời khớp hoặc không khớp, nếu thành viên đã đồng ý.</p>}
         {shown && <AlertBanner level={shown.level} title={shown.title}>{shown.text}</AlertBanner>}
         {activeOutcome && !activeOutcome.saved && <AlertBanner level="warning" title="Chưa lưu được kết quả">Kết quả hiện ở trên nhưng chưa được lưu. Đối chiếu lại khi hệ thống lưu trữ hoạt động.</AlertBanner>}
-        {activeFailure && <AlertBanner level="critical" title="Chưa đối chiếu được">Không kết nối được máy chủ Bảo hiểm. Thử lại sau.</AlertBanner>}
+        {activeFailure && <AlertBanner level="critical" title="Chưa đối chiếu được">{activeFailure}</AlertBanner>}
         {!decided && <Button loading={busy} onClick={() => void run()}>{claim.check ? "Đối chiếu lại" : "Đối chiếu ngay"}</Button>}
       </div>
     </Card>
@@ -144,7 +151,7 @@ function CheckCard({ claim, onChange }: { claim: Claim; onChange: () => void }) 
 function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void }) {
   const { settings, expire } = useSession();
   const { notify } = useToast();
-  const [kind, setKind] = useState<DecisionKind>("explain");
+  const [kind, setKind] = useState<DecisionKind | null>(null);
   const [reason, setReason] = useState("");
   const [amount, setAmount] = useState(String(claim.requestedAmountVnd));
   const [confirming, setConfirming] = useState(false);
@@ -198,17 +205,20 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
   const length = [...reason.trim()].length;
   const verified = claim.check?.matches === true;
   const blocked = kind === "accepted" && !verified;
-  const approved = /^\d+$/.test(amount.trim()) ? Number(amount.trim()) : NaN;
+  const enteredAmount = amount.trim();
+  const approved = /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(enteredAmount) ? Number(enteredAmount.replaceAll(".", "")) : NaN;
   const amountError = kind === "accepted" && !(Number.isSafeInteger(approved) && approved >= 1 && approved <= claim.requestedAmountVnd)
     ? `Nhập số nguyên từ 1 đến ${formatVnd(claim.requestedAmountVnd)}.` : undefined;
   const reduced = kind === "accepted" && !amountError && approved < claim.requestedAmountVnd;
-  const valid = length >= REASON_MIN && length <= REASON_MAX && !blocked && !amountError;
+  const valid = kind !== null && length >= REASON_MIN && length <= REASON_MAX && !blocked && !amountError;
 
   const submit = async () => {
+    if (!kind || !valid) return;
     setBusy(true);
     try {
       await decideClaim(settings, claim.claimId, { kind, reason: reason.trim(), ...(kind === "accepted" && { approvedAmountVnd: approved }) });
       notify(kind === "explain" ? "Đã gửi yêu cầu giải trình." : `Đã ${DECISION_LABEL[kind].toLowerCase()} hồ sơ ${claim.claimId}.`, "ok");
+      setKind(null);
       setReason("");
       setConfirming(false);
       onChange();
@@ -226,28 +236,33 @@ function DecisionCard({ claim, onChange }: { claim: Claim; onChange: () => void 
   return (
     <Card title="Quyết định">
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); setError(null); if (valid) setConfirming(true); }}>
-        <SegmentedControl label="Quyết định" value={kind} onChange={value => { setKind(value); setError(null); }} options={[
-          { value: "accepted", label: DECISION_LABEL.accepted }, { value: "rejected", label: DECISION_LABEL.rejected }, { value: "explain", label: DECISION_LABEL.explain },
-        ]} />
+        <fieldset className="flex flex-wrap gap-4">
+          <legend className="mb-2 text-sm font-medium text-ink">Chọn quyết định</legend>
+          {(["accepted", "rejected", "explain"] as const).map(value => (
+            <label key={value} className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink">
+              <input type="radio" name="decision" value={value} checked={kind === value} onChange={() => { setKind(value); setError(null); }} className="size-4 accent-brand" />
+              {DECISION_LABEL[value]}
+            </label>
+          ))}
+        </fieldset>
         {blocked && <p className="text-sm text-muted">Chỉ chấp nhận được hồ sơ đã đối chiếu và khớp. Hãy đối chiếu trước, hoặc chọn từ chối / yêu cầu giải trình.</p>}
         {kind === "accepted" && (
           <TextField label="Số tiền chấp nhận (₫)" inputMode="numeric" value={amount} onChange={event => setAmount(event.target.value)} error={amountError}
-            hint={reduced ? `Giảm ${formatVnd(claim.requestedAmountVnd - approved)} so với đề nghị. Nêu lý do giảm ở ô bên dưới.` : "Để nguyên nếu chấp nhận toàn bộ số tiền đề nghị."} />
+            hint={reduced ? `Giảm ${formatVnd(claim.requestedAmountVnd - approved)} so với đề nghị. Nêu lý do giảm ở ô bên dưới.` : "Có thể dùng dấu chấm để phân cách hàng nghìn. Để nguyên nếu chấp nhận toàn bộ số tiền đề nghị."} />
         )}
         <TextAreaField label="Lý do" required value={reason} onChange={event => setReason(event.target.value)} rows={3} maxLength={REASON_MAX + 50}
-          hint={`${length}/${REASON_MAX} ký tự. Lý do được lưu cùng quyết định.`}
+          hint={`${length}/${REASON_MAX} ký tự. Nêu lý do cụ thể, ít nhất ${REASON_MIN} ký tự.`}
           error={length > REASON_MAX ? `Tối đa ${REASON_MAX} ký tự.` : undefined} />
         {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={!valid}>{DECISION_LABEL[kind]}</Button>
-          {length > 0 && length < REASON_MIN && <Badge tone="neutral">Cần ít nhất {REASON_MIN} ký tự</Badge>}
-        </div>
+        <Button type="submit" disabled={!valid}>{kind ? DECISION_LABEL[kind] : "Xác nhận quyết định"}</Button>
       </form>
-      <ConfirmDialog open={confirming} danger={kind === "rejected"} loading={busy} title={`${DECISION_LABEL[kind]} hồ sơ ${claim.claimId}?`} confirmLabel={DECISION_LABEL[kind]}
+      {kind && <ConfirmDialog open={confirming} danger={kind === "rejected"} loading={busy} title={`${DECISION_LABEL[kind]} hồ sơ ${claim.claimId}?`} confirmLabel={DECISION_LABEL[kind]}
         onCancel={() => setConfirming(false)} onConfirm={() => void submit()}
         description={kind === "explain"
           ? <>Yêu cầu cơ sở điều trị giải trình hồ sơ <strong>{claim.claimId}</strong> ({formatVnd(claim.requestedAmountVnd)}). Bạn vẫn có thể quyết định sau.</>
-          : <>{DECISION_LABEL[kind]} hồ sơ <strong>{claim.claimId}</strong> với số tiền <strong>{formatVnd(kind === "accepted" ? approved : claim.requestedAmountVnd)}</strong>{reduced && <> (đề nghị {formatVnd(claim.requestedAmountVnd)})</>}. Đây là quyết định cuối cùng, <strong>không sửa được</strong>.</>} />
+          : <>{DECISION_LABEL[kind]} hồ sơ <strong>{claim.claimId}</strong>.<br />
+            {kind === "accepted" ? "Số tiền chấp nhận " : "Số tiền đề nghị "}<strong>{formatVnd(kind === "accepted" ? approved : claim.requestedAmountVnd)}</strong>{reduced && <> (đề nghị {formatVnd(claim.requestedAmountVnd)})</>}.<br />
+            Đây là quyết định cuối cùng, <strong>không sửa được</strong>.</>} />}
     </Card>
   );
 }
@@ -271,7 +286,10 @@ export function ClaimHistory({ history, submittedAt, provenance }: { history: Cl
     ...history.map((entry, index): TimelineItem => {
       const item: TimelineItem = entry.type === "check"
         ? { id: `c${index}`, time: entry.at, title: `Đối chiếu: ${entry.matches ? "khớp" : "không khớp"}`, description: entry.assessorName, tone: entry.matches ? "ok" : "warn" }
-        : { id: `d${index}`, time: entry.at, title: DECISION_LABEL[entry.kind], description: `${entry.reason}${entry.assessorName ? ` · ${entry.assessorName}` : ""}`, tone: entry.kind === "accepted" ? "ok" : entry.kind === "rejected" ? "danger" : "brand" };
+        : { id: `d${index}`, time: entry.at, title: DECISION_LABEL[entry.kind],
+          description: <>{entry.approvedAmountVnd !== undefined && <>Số tiền chấp nhận một phần <strong>{formatVnd(entry.approvedAmountVnd)}</strong><br /></>}
+            {entry.reason}{entry.assessorName && ` · ${entry.assessorName}`}</>,
+          tone: entry.kind === "accepted" ? "ok" : entry.kind === "rejected" ? "danger" : "brand" };
       if (!entry.recordId || !provenance) return item;
       return {
         ...item,
