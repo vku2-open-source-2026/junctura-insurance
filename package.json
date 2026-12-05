@@ -1,6 +1,6 @@
 {
   "name": "junctura-insurance",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Junctura Insurance: insurance app on Junctura DX-OS (claim verification through Junctura, Junctura sign-in).",
   "license": "Apache-2.0",
@@ -20,7 +20,7 @@
     "start": "node server/main.mjs",
     "dev": "npm --prefix web run dev",
     "dev:server": "node server/main.mjs --port 5195",
-    "build": "npm --prefix web run build",
+    "build": "npm --prefix web run build && node scripts/copy-font-notices.mjs",
     "web:install": "npm --prefix web ci",
     "web:test": "npm --prefix web test",
     "check": "node scripts/check.mjs",
