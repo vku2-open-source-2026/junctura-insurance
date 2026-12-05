@@ -7,12 +7,15 @@ import { checkContext, getContract, validateValue } from "@junctura/health-contr
 const UNAVAILABLE_STATUSES = new Set([0, 404, 429, 502, 503, 504]);
 // DX-OS 0.3 consent refusals: missing, revoked, expired, and the 0.2 names still accepted.
 const NO_CONSENT_CODES = new Set(["consent_required", "subject_consent_required", "consent_missing", "consent_revoked", "consent_expired"]);
+const TIMEOUT_CODES = new Set(["execution_deadline_expired", "provider_timeout", "provider_connect_timeout"]);
+const WAIT_MS = 10000;
 
 function failure(error) {
   if (error instanceof JuncturaError || (error && typeof error.status === "number")) {
     const status = error.status;
     const code = typeof error.code === "string" ? error.code : "";
     const reason = code || error.message || "request_failed";
+    if (TIMEOUT_CODES.has(code)) return { status: "timeout" };
     if (status === 401) return { status: "not-authorized", reason };
     if (status === 403) {
       return NO_CONSENT_CODES.has(code) || code.toLowerCase().includes("consent") ? { status: "no-consent" } : { status: "not-authorized", reason };
@@ -87,12 +90,18 @@ export function createCapabilityCaller({ client, now = () => new Date() }) {
       }
 
       let result;
+      const deadline = AbortSignal.timeout(WAIT_MS);
       try {
-        result = await client.waitForExecution(execution.executionId, { timeoutMs: 10000 });
+        result = await client.waitForExecution(execution.executionId, { timeoutMs: WAIT_MS, signal: deadline });
       } catch (error) {
+        if (deadline.aborted || error?.name === "TimeoutError" || error?.cause?.name === "TimeoutError") return { status: "timeout" };
         return failure(error);
       }
-      if (result.state !== "succeeded") return { status: "failed", reason: result.state };
+      if (result.state !== "succeeded") {
+        if (NO_CONSENT_CODES.has(result.error)) return { status: "no-consent" };
+        if (result.state === "timed_out" || TIMEOUT_CODES.has(result.error)) return { status: "timeout" };
+        return { status: "failed", reason: result.state };
+      }
       if (validateValue(contract.outputSchema, result.output).length > 0) return { status: "invalid-output" };
       return { status: "ok", output: result.output, receivedAt: now().toISOString() };
     } catch (error) {

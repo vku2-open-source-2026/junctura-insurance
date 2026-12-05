@@ -90,6 +90,27 @@ test("a disconnected gateway is unavailable, and a failed execution is failed", 
   assert.deepEqual(await createCapabilityCaller({ client: failed }).call("claim-verify", input, context), { status: "failed", reason: "failed" });
 });
 
+test("execution errors distinguish missing consent and hospital timeouts from other failures", async () => {
+  const cases = [
+    [{ state: "failed", error: "subject_consent_required" }, "no-consent"],
+    [{ state: "auth_required", error: "consent_revoked" }, "no-consent"],
+    [{ state: "timed_out" }, "timeout"],
+    [{ state: "outcome_unknown", error: "execution_deadline_expired" }, "timeout"],
+    [{ state: "outcome_unknown", error: "provider_timeout" }, "timeout"],
+    [{ state: "failed", error: "provider_connect_timeout" }, "timeout"],
+    [{ state: "outcome_unknown", error: "provider_failed" }, "failed"],
+  ];
+  for (const [outcome, expected] of cases) {
+    const client = fakeClient({ wait: () => ({ executionId: "e", ...outcome }) });
+    assert.equal((await createCapabilityCaller({ client }).call("claim-verify", input, context)).status, expected);
+  }
+});
+
+test("the waiter's own timeout is also reported separately", async () => {
+  const client = fakeClient({ wait: () => { throw new Error("Polling stopped", { cause: new DOMException("Deadline reached", "TimeoutError") }); } });
+  assert.deepEqual(await createCapabilityCaller({ client }).call("claim-verify", input, context), { status: "timeout" });
+});
+
 test("the capability reference is found once and reused", async () => {
   const client = fakeClient();
   const caller = createCapabilityCaller({ client });

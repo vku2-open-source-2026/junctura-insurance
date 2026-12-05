@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { Card, DataTable, EmptyState, PageHeader, SegmentedControl, SelectField, StatStrip, TextField, formatDate, type Column } from "@junctura/health-ui";
+import { Button, Card, DataTable, EmptyState, PageHeader, SegmentedControl, SelectField, StatStrip, TextField, formatDate, type Column } from "@junctura/health-ui";
 import { useMemo, useState } from "react";
 import { getClaims } from "./api";
 import { BatchVerify } from "./BatchVerify";
@@ -12,6 +12,11 @@ import type { Claim } from "./types";
 
 type View = "open" | "overdue" | "flagged" | "mismatch" | "done" | "all";
 type Amount = "" | "low" | "mid" | "high";
+type Filters = { view: View; facility: string; amount: Amount; query: string };
+
+export function useQueueFilters() {
+  return useState<Filters>({ view: "open", facility: "", amount: "", query: "" });
+}
 
 const MILLION = 1_000_000;
 const AMOUNT_BANDS: Record<Exclude<Amount, "">, (value: number) => boolean> = {
@@ -28,13 +33,13 @@ const VIEWS: Record<View, (claim: Claim) => boolean> = {
   all: () => true,
 };
 
-/** Narrows the queue by view, facility, amount band and a search on the claim code. */
-export function filterClaims(claims: Claim[], { view, facility, amount, query }: { view: View; facility: string; amount: Amount; query: string }): Claim[] {
+/** Narrows the queue by view, facility, amount band and a search on the displayed identifiers. */
+export function filterClaims(claims: Claim[], { view, facility, amount, query }: Filters): Claim[] {
   const needle = query.trim().toLowerCase();
   return claims.filter(claim => VIEWS[view](claim)
     && (facility === "" || claim.facility === facility)
     && (amount === "" || AMOUNT_BANDS[amount](claim.requestedAmountVnd))
-    && (needle === "" || claim.claimId.toLowerCase().includes(needle)));
+    && (needle === "" || claim.claimId.toLowerCase().includes(needle) || claim.memberRef.toLowerCase().includes(needle)));
 }
 
 const COLUMNS: Column<Claim>[] = [
@@ -48,24 +53,24 @@ const COLUMNS: Column<Claim>[] = [
   { key: "status", header: "Trạng thái", render: row => <StatusBadge status={row.status} />, sortValue: row => row.status },
 ];
 
-export function Queue() {
+export function Queue({ filterState }: { filterState?: ReturnType<typeof useQueueFilters> }) {
   const { settings } = useSession();
   const { state, reload, refresh } = useRemote(signal => getClaims(settings, signal), [settings]);
-  const [view, setView] = useState<View>("open");
-  const [facility, setFacility] = useState("");
-  const [amount, setAmount] = useState<Amount>("");
-  const [query, setQuery] = useState("");
+  const localFilters = useQueueFilters();
+  const [filters, setFilters] = filterState ?? localFilters;
+  const { view, facility, amount, query } = filters;
   const data = state.status === "ready" ? state.data : null;
   const facilities = useMemo(() => [...new Set((data?.items ?? []).map(claim => claim.facility))].sort((a, b) => a.localeCompare(b, "vi")), [data]);
   // Work comes first where it is due first; the finished and the full list keep the newest on top.
   const rows = useMemo(() => {
-    const found = filterClaims(data?.items ?? [], { view, facility, amount, query });
+    const found = filterClaims(data?.items ?? [], filters);
     return view === "done" || view === "all" ? found : [...found].sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
-  }, [data, view, facility, amount, query]);
+  }, [data, filters, view]);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Hàng chờ giám định" description="Yêu cầu thanh toán nhận được. Mở một hồ sơ để đối chiếu với cơ sở điều trị và ghi quyết định." />
+      <PageHeader title="Hàng chờ giám định" description="Yêu cầu thanh toán nhận được. Mở một hồ sơ để đối chiếu với cơ sở điều trị và ghi quyết định."
+        actions={data && <Button variant="secondary" onClick={refresh}>Làm mới</Button>} />
       <Remote state={state} reload={reload}>{queue => (
         <>
           <StatStrip items={[
@@ -78,7 +83,7 @@ export function Queue() {
           ]} />
           <BatchVerify claims={queue.items} onDone={refresh} />
           <div className="flex flex-wrap items-end gap-4">
-            <SegmentedControl label="Hiển thị" value={view} onChange={setView} options={[
+            <SegmentedControl label="Hiển thị" value={view} onChange={value => setFilters({ ...filters, view: value })} options={[
               { value: "open", label: "Cần xử lý", count: queue.open },
               { value: "overdue", label: "Quá hạn", count: queue.overdue },
               { value: "flagged", label: "Cần xem kỹ", count: queue.flagged },
@@ -86,11 +91,11 @@ export function Queue() {
               { value: "done", label: "Đã quyết định", count: queue.counts.accepted + queue.counts.rejected },
               { value: "all", label: "Tất cả", count: queue.items.length },
             ]} />
-            <div className="w-56"><TextField label="Tìm theo mã hồ sơ" value={query} onChange={event => setQuery(event.target.value)} placeholder="HS-2026-00987" /></div>
+            <div className="w-56"><TextField label="Tìm theo mã hồ sơ hoặc mã thành viên" value={query} onChange={event => setFilters({ ...filters, query: event.target.value })} placeholder="HS-2026-00987" /></div>
             {facilities.length > 1 && (
-              <div className="min-w-56"><SelectField label="Cơ sở điều trị" value={facility} onChange={event => setFacility(event.target.value)} options={[{ value: "", label: "Tất cả" }, ...facilities.map(name => ({ value: name, label: name }))]} /></div>
+              <div className="min-w-56"><SelectField label="Cơ sở điều trị" value={facility} onChange={event => setFilters({ ...filters, facility: event.target.value })} options={[{ value: "", label: "Tất cả" }, ...facilities.map(name => ({ value: name, label: name }))]} /></div>
             )}
-            <div className="min-w-48"><SelectField label="Số tiền" value={amount} onChange={event => setAmount(event.target.value as Amount)} options={[
+            <div className="min-w-48"><SelectField label="Số tiền" value={amount} onChange={event => setFilters({ ...filters, amount: event.target.value as Amount })} options={[
               { value: "", label: "Tất cả" }, { value: "low", label: "Dưới 5 triệu" }, { value: "mid", label: "5 đến 10 triệu" }, { value: "high", label: "Trên 10 triệu" },
             ]} /></div>
           </div>

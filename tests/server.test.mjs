@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 import test from "node:test";
 import { createApp } from "../server/app.mjs";
 import { loadConfig } from "../server/config.mjs";
@@ -12,6 +13,28 @@ const CLAIM = "HS-2026-00001";
 async function withApp(options, run) {
   const app = await startApp(options);
   try { await run(app); } finally { await app.close(); }
+}
+
+function withoutPort({ stores, capabilities, clock }) {
+  const handle = createApp({
+    config: { issuer: ISSUER },
+    data: buildInsuranceData(fixture),
+    verifier: async () => ({ preferred_username: ASSESSOR }),
+    ...stores, capabilities, clock,
+  });
+  return async (action = "", body) => {
+    const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
+    const response = {};
+    await handle(Object.assign(req, {
+      method: action ? "POST" : "GET",
+      url: `/api/claims/${CLAIM}${action}`,
+      headers: { authorization: "Bearer test", "content-type": "application/json" },
+    }), {
+      writeHead(status) { response.status = status; },
+      end(body) { response.json = JSON.parse(body); },
+    });
+    return response;
+  };
 }
 
 test("the public config exposes only public settings", async () => {
@@ -74,13 +97,13 @@ test("the queue lists the claims newest first and never exposes the member ident
   });
 });
 
-test("claim history returns core record IDs or null when a record has no core ID", async () => {
+test("claim history returns the partial approval and core record IDs", async () => {
   const stores = memoryStores();
   const checkAt = "2026-11-20T08:00:00.000Z";
   const decisionAt = "2026-11-20T09:00:00.000Z";
   const sampleAt = "2026-11-19T09:00:00.000Z";
   const check = await stores.client.createRecord("checks", { claimId: CLAIM, matches: true, at: checkAt, id: "body-id" });
-  const decision = await stores.client.createRecord("decisions", { claimId: CLAIM, kind: "accepted", reason: "Số tiền khớp", at: decisionAt });
+  const decision = await stores.client.createRecord("decisions", { claimId: CLAIM, kind: "accepted", reason: "Bỏ phần ngoài danh mục", amountVnd: 2000000, at: decisionAt });
   stores.client.records.push({ collection: "checks", data: { claimId: CLAIM, matches: false, at: sampleAt, id: "body-id", recordId: "body-record-id" } });
   const handle = createApp({
     config: { issuer: ISSUER },
@@ -95,10 +118,55 @@ test("claim history returns core record IDs or null when a record has no core ID
   });
   assert.equal(response.status, 200);
   assert.deepEqual(response.json.history, [
-    { type: "decision", at: decisionAt, kind: "accepted", reason: "Số tiền khớp", recordId: decision.id },
+    { type: "decision", at: decisionAt, kind: "accepted", reason: "Bỏ phần ngoài danh mục", approvedAmountVnd: 2000000, recordId: decision.id },
     { type: "check", at: checkAt, matches: true, recordId: check.id },
     { type: "check", at: sampleAt, matches: false, recordId: null },
   ]);
+});
+
+test("a matching recheck resolves an explanation request and keeps it in history", async () => {
+  const stores = memoryStores();
+  await stores.checks.add({ claimId: CLAIM, matches: false, at: "2026-11-20T08:00:00.000Z" });
+  await stores.decisions.add({ claimId: CLAIM, kind: "explain", reason: "Cần làm rõ số tiền", at: "2026-11-20T09:00:00.000Z" });
+  const call = withoutPort({ stores, capabilities: fakeCapabilities(answerOk(true)), clock: () => new Date("2026-11-20T10:00:00.000Z") });
+  assert.equal((await call()).json.claim.status, "explain");
+  const { status, json } = await call("/verify");
+  assert.equal(status, 200);
+  assert.equal(json.claim.status, "match");
+  const { history } = (await call()).json;
+  assert.deepEqual(history.map(entry => entry.type === "check" ? entry.matches : entry.kind), [true, "explain", false]);
+});
+
+test("final claims refuse verification without asking Junctura", async () => {
+  for (const kind of ["accepted", "rejected"]) {
+    const stores = memoryStores();
+    await stores.decisions.add({ claimId: CLAIM, kind, at: "2026-11-20T09:00:00.000Z" });
+    const capabilities = fakeCapabilities(answerOk(false));
+    const call = withoutPort({ stores, capabilities });
+    assert.deepEqual(await call("/verify"), { status: 409, json: { error: "already-decided" } });
+    assert.equal(capabilities.calls.length, 0);
+    assert.equal((await stores.checks.list()).length, 0);
+  }
+});
+
+test("a verification finishing after acceptance cannot replace the accepted claim's check", async () => {
+  const stores = memoryStores();
+  const at = "2026-11-20T08:00:00.000Z";
+  await stores.checks.add({ claimId: CLAIM, matches: true, checkedAt: at, at });
+  const started = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  const call = withoutPort({ stores, capabilities: { call() { started.resolve(); return pending.promise; } } });
+  const verifying = call("/verify");
+  await started.promise;
+  const decision = await call("/decision", { kind: "accepted", reason: "Khớp hồ sơ", approvedAmountVnd: 2000000 });
+  pending.resolve(answerOk(false));
+  assert.equal(decision.status, 201);
+  assert.equal((await verifying).status, 409);
+  const { json } = await call();
+  assert.equal(json.claim.status, "accepted");
+  assert.equal(json.claim.check.matches, true);
+  assert.equal(json.history.filter(entry => entry.type === "check").length, 1);
+  assert.equal(json.history.find(entry => entry.type === "decision").approvedAmountVnd, 2000000);
 });
 
 test("checking a claim asks Junctura for the member with purpose claim_review and records only the yes or no", async () => {
@@ -131,16 +199,16 @@ test("a claim that does not match is shown as a mismatch", async () => {
 });
 
 test("a refused call is reported and leaves the claim unchecked", async () => {
-  for (const status of ["no-consent", "unavailable", "not-authorized", "failed", "invalid-output"]) {
-    await withApp({ capabilities: fakeCapabilities({ status, reason: "x" }) }, async ({ call, stores }) => {
-      const { status: http, json } = await call(`/api/claims/${CLAIM}/verify`, { method: "POST" });
-      assert.equal(http, 200);
-      assert.deepEqual(json.result, { status });
-      assert.equal(json.claim.status, "new");
-      assert.equal(json.claim.check, null);
-      assert.equal((await stores.checks.list()).length, 0);
-      assert.equal((await stores.callLog.list())[0].outcome, status);
-    });
+  for (const status of ["no-consent", "timeout", "unavailable", "not-authorized", "failed", "invalid-output"]) {
+    const stores = memoryStores();
+    const call = withoutPort({ stores, capabilities: fakeCapabilities({ status, reason: "x" }) });
+    const { status: http, json } = await call("/verify");
+    assert.equal(http, 200);
+    assert.deepEqual(json.result, { status });
+    assert.equal(json.claim.status, "new");
+    assert.equal(json.claim.check, null);
+    assert.equal((await stores.checks.list()).length, 0);
+    assert.equal((await stores.callLog.list())[0].outcome, status);
   }
 });
 
@@ -189,7 +257,7 @@ test("accepting a matching claim is final and keeps the reason and who decided",
     assert.equal(accepted.json.claim.status, "accepted");
     assert.equal(accepted.json.claim.decision.reason, "Số tiền khớp hồ sơ");
     assert.equal(accepted.json.claim.decision.assessorName, "Giám định viên Đỗ Quốc Hùng");
-    const again = await call(`/api/claims/${CLAIM}/decision`, { method: "POST", body: { kind: "rejected", reason: "Đổi ý" } });
+    const again = await call(`/api/claims/${CLAIM}/decision`, { method: "POST", body: { kind: "rejected", reason: "Số tiền không khớp" } });
     assert.equal(again.status, 409);
     assert.equal(again.json.error, "already-decided");
     const detail = await call(`/api/claims/${CLAIM}`);
@@ -210,18 +278,18 @@ test("a claim can be rejected, or an explanation requested, without a check", as
   });
 });
 
-test("a decision needs a valid kind and a reason of 3 to 300 characters", async () => {
+test("a decision needs a valid kind and a reason of 10 to 300 characters", async () => {
   await withApp({}, async ({ call }) => {
     const post = body => call(`/api/claims/${CLAIM}/decision`, { method: "POST", body });
     assert.equal((await post({ kind: "rejected" })).status, 400);
-    assert.equal((await post({ kind: "rejected", reason: "ab" })).status, 400);
+    assert.equal((await post({ kind: "rejected", reason: "  Chưa khớp  " })).status, 400);
     assert.equal((await post({ kind: "rejected", reason: "   " })).status, 400);
     assert.equal((await post({ kind: "rejected", reason: "x".repeat(301) })).status, 400);
     assert.equal((await post({ kind: "deleted", reason: "Lý do hợp lệ" })).status, 400);
     assert.equal((await post([])).status, 400);
     assert.equal((await call(`/api/claims/${CLAIM}/decision`, { method: "POST", body: "{}", headers: { "content-type": "text/plain" } })).status, 415);
     assert.equal((await call(`/api/claims/${CLAIM}/decision`, { method: "POST", body: { kind: "rejected", reason: "x".repeat(5000) } })).status, 413);
-    assert.equal((await post({ kind: "rejected", reason: "Đủ ba" })).status, 201);
+    assert.equal((await post({ kind: "rejected", reason: "  Lệch chi phí  " })).status, 201);
   });
 });
 

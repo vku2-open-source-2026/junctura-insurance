@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, sep } from "node:path";
-import { buildQueue, decisionBlocker, planSettlement, relatedClaims, validDecision } from "./claims.mjs";
+import { buildQueue, decisionBlocker, hasFinalDecision, planSettlement, relatedClaims, validDecision } from "./claims.mjs";
 import { AuthError } from "./jwt.mjs";
 import { buildReport, reportCsv, settlementCsv } from "./report.mjs";
 
@@ -92,8 +92,7 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
   const base = securityHeaders(config);
   const slaDays = config.slaDays ?? 30;
 
-  // Decisions and settlements read the stores and then write: one at a time, so two requests
-  // cannot both accept the same claim or pay it twice.
+  // Check, decision and settlement writes share a lock so their eligibility checks stay valid.
   let writing = Promise.resolve();
   const exclusive = task => {
     const run = writing.then(task, task);
@@ -154,7 +153,10 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
       const events = await stores();
       const history = [
         ...events.checks.filter(entry => entry.claimId === request.claimId).map(entry => ({ type: "check", at: entry.at, matches: entry.matches, assessorName: entry.assessorName, recordId: entry.recordId ?? null })),
-        ...events.decisions.filter(entry => entry.claimId === request.claimId).map(entry => ({ type: "decision", at: entry.at, kind: entry.kind, reason: entry.reason, assessorName: entry.assessorName, recordId: entry.recordId ?? null })),
+        ...events.decisions.filter(entry => entry.claimId === request.claimId).map(entry => ({
+          type: "decision", at: entry.at, kind: entry.kind, reason: entry.reason, assessorName: entry.assessorName, recordId: entry.recordId ?? null,
+          ...(entry.kind === "accepted" && Number.isInteger(entry.amountVnd) && entry.amountVnd < request.requestedAmountVnd && { approvedAmountVnd: entry.amountVnd }),
+        })),
       ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
       const all = buildAll(events);
       return send(res, 200, { claim: all.items.find(item => item.claimId === request.claimId), history, related: relatedClaims(data, all.items, request.claimId) });
@@ -166,25 +168,29 @@ export function createApp({ config, data, verifier, capabilities, callLog, check
   // Asks Junctura whether the claim matches. The member is the data subject; only yes or no comes back.
   async function verify(req, res, request, user) {
     if (!capabilities || !checks || !decisions) return send(res, 503, { error: "junctura-not-configured" });
-    const result = await capabilities.call("claim-verify", { claimId: request.claimId, amountVnd: request.requestedAmountVnd }, { purpose: "claim_review", dataSubject: request.subject });
-    const at = clock().toISOString();
-    if (callLog) {
-      await callLog.add({ capability: "claim-verify", purpose: "claim_review", outcome: result.status, claimId: request.claimId, assessor: user.username, assessorName: user.displayName, at })
-        .catch(error => console.error(error?.code ?? "call-log-unavailable"));
-    }
-    let saved = true;
-    if (result.status === "ok") {
-      try {
-        await checks.add({ claimId: request.claimId, matches: result.output.matches, checkedAt: result.output.checkedAt, assessor: user.username, assessorName: user.displayName, at });
-      } catch (error) {
-        console.error(error?.code ?? "store-unavailable");
-        saved = false;
-      }
-    }
     try {
-      const claim = claimView(request, await stores());
-      const outcome = result.status === "ok" ? { status: "ok", matches: result.output.matches, checkedAt: result.output.checkedAt } : { status: result.status };
-      return send(res, 200, { result: outcome, saved, claim });
+      if (hasFinalDecision(await decisions.list(), request.claimId)) return send(res, 409, { error: "already-decided" });
+      const result = await capabilities.call("claim-verify", { claimId: request.claimId, amountVnd: request.requestedAmountVnd }, { purpose: "claim_review", dataSubject: request.subject });
+      if (callLog) {
+        await callLog.add({ capability: "claim-verify", purpose: "claim_review", outcome: result.status, claimId: request.claimId, assessor: user.username, assessorName: user.displayName, at: clock().toISOString() })
+          .catch(error => console.error(error?.code ?? "call-log-unavailable"));
+      }
+      return await exclusive(async () => {
+        let events = await stores();
+        if (hasFinalDecision(events.decisions, request.claimId)) return send(res, 409, { error: "already-decided" });
+        let saved = true;
+        if (result.status === "ok") {
+          try {
+            await checks.add({ claimId: request.claimId, matches: result.output.matches, checkedAt: result.output.checkedAt, assessor: user.username, assessorName: user.displayName, at: clock().toISOString() });
+          } catch (error) {
+            console.error(error?.code ?? "store-unavailable");
+            saved = false;
+          }
+          if (saved) events = await stores();
+        }
+        const outcome = result.status === "ok" ? { status: "ok", matches: result.output.matches, checkedAt: result.output.checkedAt } : { status: result.status };
+        return send(res, 200, { result: outcome, saved, claim: claimView(request, events) });
+      });
     } catch (error) {
       return storeFailure(res, error);
     }

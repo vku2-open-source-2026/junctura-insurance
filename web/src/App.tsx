@@ -9,7 +9,7 @@ import { CallLog } from "./CallLog";
 import { ClaimPage } from "./ClaimPage";
 import { Landing } from "./Landing";
 import { NextClaim } from "./NextClaim";
-import { Queue } from "./Queue";
+import { Queue, useQueueFilters } from "./Queue";
 import { Reports } from "./Reports";
 import { Settlements } from "./Settlements";
 import { navigate, useLocation } from "./router";
@@ -44,6 +44,7 @@ export function App() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [state, setState] = useState<State>({ kind: "loading" });
   const { path } = useLocation();
+  const queueFilters = useQueueFilters();
   const [crumbs, setCrumbs] = useState<string[]>([]);
   const settings = useMemo(() => (config ? { issuer: config.issuer, clientId: config.clientId } : null), [config]);
   const expire = useCallback(() => { clearSession(); setState({ kind: "signed-out", message: "Phiên đăng nhập đã hết hạn." }); }, []);
@@ -117,11 +118,11 @@ export function App() {
   const claimMatch = CLAIM_PATH.exec(path);
   const claimId = claimMatch ? decodeClaimId(claimMatch[1]) : null;
   const page = path === "/"
-    ? <Queue />
+    ? <Queue filterState={queueFilters} />
     : path === "/doi-chieu"
       ? <NextClaim />
       : claimId !== null
-        ? <ClaimPage claimId={claimId} provenance={config?.provenance} />
+        ? <ClaimPage key={claimId} claimId={claimId} provenance={config?.provenance} />
         : path === "/quyet-toan"
           ? <Settlements />
           : path === "/bao-cao"

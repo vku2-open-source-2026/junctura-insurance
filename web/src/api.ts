@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import { freshAccessToken, type OidcSettings } from "./auth";
-import type { CallLogResult, Claim, ClaimDetail, DecisionKind, Me, PublicConfig, QueueResult, ReportResult, Settlement, SettlementsResult, VerifyResult } from "./types";
+import type { CallLogResult, CheckOutcome, Claim, ClaimDetail as BaseClaimDetail, DecisionKind, HistoryEntry, Me, PublicConfig, QueueResult, ReportResult, Settlement, SettlementsResult, VerifyResult } from "./types";
+
+export type ClaimDetail = Omit<BaseClaimDetail, "history"> & { history: (HistoryEntry & { approvedAmountVnd?: number })[] };
+export type VerificationOutcome = CheckOutcome | { status: "timeout" };
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string) {
@@ -39,7 +42,8 @@ export const getConfig = () => request<PublicConfig>("/api/config");
 export const getMe = (settings: OidcSettings) => request<Me>("/api/me", settings);
 export const getClaims = (settings: OidcSettings, signal?: AbortSignal) => request<QueueResult>("/api/claims", settings, { signal });
 export const getClaim = (settings: OidcSettings, claimId: string, signal?: AbortSignal) => request<ClaimDetail>(claimPath(claimId), settings, { signal });
-export const verifyClaim = (settings: OidcSettings, claimId: string) => request<VerifyResult>(`${claimPath(claimId)}/verify`, settings, { method: "POST" });
+export const verifyClaim = (settings: OidcSettings, claimId: string, signal?: AbortSignal) =>
+  request<Omit<VerifyResult, "result"> & { result: VerificationOutcome }>(`${claimPath(claimId)}/verify`, settings, { method: "POST", signal });
 export const decideClaim = (settings: OidcSettings, claimId: string, input: { kind: DecisionKind; reason: string; approvedAmountVnd?: number }) =>
   request<{ claim: Claim }>(`${claimPath(claimId)}/decision`, settings, { method: "POST", body: input });
 export const getCallLog = (settings: OidcSettings, signal?: AbortSignal) => request<CallLogResult>("/api/call-log", settings, { signal });
