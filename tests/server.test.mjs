@@ -137,6 +137,52 @@ test("a matching recheck resolves an explanation request and keeps it in history
   assert.deepEqual(history.map(entry => entry.type === "check" ? entry.matches : entry.kind), [true, "explain", false]);
 });
 
+test("explanations are logged locally, reject concurrent duplicates, and can be closed and decided", async () => {
+  const stores = memoryStores();
+  const capabilities = fakeCapabilities(answerOk(true));
+  const at = "2026-11-20T09:00:00.000Z";
+  const assessorName = "Giám định viên Đỗ Quốc Hùng";
+  await stores.checks.add({ claimId: CLAIM, matches: true, at: "2026-11-20T08:00:00.000Z" });
+  const call = withoutPort({ stores, capabilities, clock: () => new Date(at) });
+  const post = body => call("/decision", body);
+  const request = { kind: "explain", reason: "Cần làm rõ số tiền" };
+  const note = "ả".repeat(500);
+  const receipt = { kind: "explain-received", note: `  ${note}  ` };
+
+  assert.deepEqual(await post(receipt), { status: 409, json: { error: "no-explain-pending" } });
+  const [created, duplicate] = (await Promise.all([post(request), post(request)])).sort((a, b) => a.status - b.status);
+  assert.equal(created.status, 201);
+  assert.equal(created.json.claim.status, "explain");
+  assert.deepEqual(created.json.claim.decision, { ...request, at, assessorName });
+  assert.deepEqual(duplicate, { status: 409, json: { error: "explain-pending" } });
+  assert.equal((await stores.decisions.list()).length, 1);
+  assert.equal(capabilities.calls.length, 0);
+
+  for (const body of [{ kind: receipt.kind }, { ...receipt, note: 123 }, { ...receipt, note: "  ảả  " },
+    { ...receipt, note: "ả".repeat(501) }, { ...receipt, approvedAmountVnd: 1 }]) {
+    assert.deepEqual(await post(body), { status: 400, json: { error: "invalid-request" } });
+  }
+  assert.equal((await call()).json.claim.status, "explain");
+  assert.equal((await stores.decisions.list()).length, 1);
+
+  const [received, repeated] = (await Promise.all([post(receipt), post(receipt)])).sort((a, b) => a.status - b.status);
+  assert.equal(received.status, 201);
+  assert.equal(received.json.claim.status, "match");
+  assert.deepEqual(received.json.claim.decision, created.json.claim.decision);
+  assert.deepEqual(repeated, { status: 409, json: { error: "no-explain-pending" } });
+  const [audit] = await stores.decisions.list();
+  assert.equal(audit.assessor, ASSESSOR);
+  const { json } = await call();
+  assert.deepEqual(json.explanationReceipts, [{ at: "2026-11-20T09:00:00.001Z", note, assessorName, recordId: audit.recordId }]);
+  assert.deepEqual(json.history.map(entry => entry.type === "check" ? entry.type : entry.kind), ["explain", "check"]);
+  assert.equal((await post(request)).json.claim.status, "explain");
+  assert.equal((await post({ ...receipt, note: "Rõ." })).json.claim.status, "match");
+  assert.equal((await post({ kind: "accepted", reason: "Đối chiếu đã khớp" })).json.claim.status, "accepted");
+  assert.deepEqual(await post(receipt), { status: 409, json: { error: "already-decided" } });
+  assert.deepEqual((await call()).json.explanationReceipts.map(entry => entry.note), ["Rõ.", note]);
+  assert.equal(capabilities.calls.length, 0);
+});
+
 test("final claims refuse verification without asking Junctura", async () => {
   for (const kind of ["accepted", "rejected"]) {
     const stores = memoryStores();

@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export const DECISION_KINDS = Object.freeze(["accepted", "rejected", "explain"]);
+export const EXPLANATION_RECEIVED = "explain-received";
 const FINAL = new Set(["accepted", "rejected"]);
 const REASON_MIN = 10;
 const REASON_MAX = 300;
+const NOTE_MIN = 3;
+const NOTE_MAX = 500;
 const DAY = 86_400_000;
 const VIETNAM_OFFSET = 7 * 3_600_000;
 /** Claims of one member this close together are flagged for a closer look. */
@@ -27,8 +30,10 @@ export const hasFinalDecision = (decisions, claimId) => FINAL.has(newestFor(deci
  */
 export function buildClaim(request, { facility, checks = [], decisions = [], settlementOf = new Map(), now = new Date(), slaDays = 30 }) {
   const check = newestFor(checks, request.claimId);
-  const decision = newestFor(decisions, request.claimId);
-  const resolved = decision?.kind === "explain" && check?.matches === true && Date.parse(check.at) > Date.parse(decision.at);
+  const action = newestFor(decisions, request.claimId);
+  const received = action?.kind === EXPLANATION_RECEIVED;
+  const decision = received ? decisions.find(entry => entry.claimId === request.claimId && entry.kind === "explain") ?? null : action;
+  const resolved = received || (decision?.kind === "explain" && check?.matches === true && Date.parse(check.at) > Date.parse(decision.at));
   const status = decision && !resolved ? decision.kind : check ? (check.matches ? "match" : "mismatch") : "new";
   const dueMs = Date.parse(request.submittedAt) + slaDays * DAY;
   const open = !FINAL.has(status);
@@ -118,6 +123,11 @@ export function relatedClaims(data, items, claimId) {
 export function validDecision(body, requestedAmountVnd) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const { kind } = body;
+  if (kind === EXPLANATION_RECEIVED) {
+    const note = typeof body.note === "string" ? body.note.trim() : "";
+    const length = [...note].length;
+    return length >= NOTE_MIN && length <= NOTE_MAX && body.approvedAmountVnd === undefined ? { kind, reason: note } : null;
+  }
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";
   const length = [...reason].length;
   if (!DECISION_KINDS.includes(kind) || length < REASON_MIN || length > REASON_MAX) return null;
@@ -136,6 +146,8 @@ export function validDecision(body, requestedAmountVnd) {
  */
 export function decisionBlocker(claim, kind) {
   if (FINAL.has(claim.status)) return "already-decided";
+  if (kind === "explain" && claim.status === "explain") return "explain-pending";
+  if (kind === EXPLANATION_RECEIVED && claim.status !== "explain") return "no-explain-pending";
   if (kind === "accepted" && claim.check?.matches !== true) return "not-verified";
   return null;
 }

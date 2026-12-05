@@ -14,6 +14,7 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 - Protect final decisions from later verification results.
 - Distinguish consent refusals from hospital timeouts and stop or cancel stalled verification batches.
 - Keep queue filters when returning from a claim, and add refresh and member reference search.
+- Clarify that explanation requests are recorded locally, prevent duplicate pending requests, and log receipts.
 
 ## [0.3.0] - 2026-12-04
 

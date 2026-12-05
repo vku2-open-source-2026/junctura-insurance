@@ -3,7 +3,11 @@
 import { freshAccessToken, type OidcSettings } from "./auth";
 import type { CallLogResult, CheckOutcome, Claim, ClaimDetail as BaseClaimDetail, DecisionKind, HistoryEntry, Me, PublicConfig, QueueResult, ReportResult, Settlement, SettlementsResult, VerifyResult } from "./types";
 
-export type ClaimDetail = Omit<BaseClaimDetail, "history"> & { history: (HistoryEntry & { approvedAmountVnd?: number })[] };
+type ExplanationReceipt = { at: string; note: string; assessorName?: string; recordId: string | null };
+export type ClaimDetail = Omit<BaseClaimDetail, "history"> & {
+  history: (HistoryEntry & { approvedAmountVnd?: number })[];
+  explanationReceipts?: ExplanationReceipt[];
+};
 export type VerificationOutcome = CheckOutcome | { status: "timeout" };
 
 export class ApiError extends Error {
@@ -46,6 +50,8 @@ export const verifyClaim = (settings: OidcSettings, claimId: string, signal?: Ab
   request<Omit<VerifyResult, "result"> & { result: VerificationOutcome }>(`${claimPath(claimId)}/verify`, settings, { method: "POST", signal });
 export const decideClaim = (settings: OidcSettings, claimId: string, input: { kind: DecisionKind; reason: string; approvedAmountVnd?: number }) =>
   request<{ claim: Claim }>(`${claimPath(claimId)}/decision`, settings, { method: "POST", body: input });
+export const recordExplanationReceipt = (settings: OidcSettings, claimId: string, note: string) =>
+  request<{ claim: Claim }>(`${claimPath(claimId)}/decision`, settings, { method: "POST", body: { kind: "explain-received", note } });
 export const getCallLog = (settings: OidcSettings, signal?: AbortSignal) => request<CallLogResult>("/api/call-log", settings, { signal });
 export const getReport = (settings: OidcSettings, signal?: AbortSignal) => request<ReportResult>("/api/report", settings, { signal });
 export const downloadReportCsv = async (settings: OidcSettings): Promise<Blob> => {
