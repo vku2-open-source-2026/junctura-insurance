@@ -16,7 +16,7 @@ const HeroPicture = () => (
         <ConsentBadge state="granted" />
       </div>
       <AlertBanner level="info" title="Số tiền và hồ sơ khớp">Chỉ nhận câu trả lời khớp hoặc không khớp. Không có chẩn đoán hay chi tiết điều trị.</AlertBanner>
-      <SourceBadge source="Junctura" unit="Bệnh viện Đà Nẵng" />
+      <SourceBadge source="Junctura" unit="Bệnh viện" />
       <p className="text-xs text-muted">Mã hồ sơ và tên cơ sở là ví dụ; không có thông tin người thật.</p>
     </div>
   </PreviewFrame>
