@@ -33,8 +33,8 @@ Insurance thuộc Tầng 3, gồm Junctura Health và năm ứng dụng. DX-OS l
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/03-claim-mismatch.png" alt="Đối chiếu hồ sơ chi phí"><br><sub><b>Đối chiếu hồ sơ chi phí</b></sub></td>
-    <td width="50%"><img src="docs/screenshots/02-queue.png" alt="Hàng chờ giám định"><br><sub><b>Hàng chờ giám định</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/preview-1.png" alt="Đối chiếu hồ sơ chi phí"><br><sub><b>Đối chiếu hồ sơ chi phí</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/preview-2.png" alt="Hàng chờ giám định"><br><sub><b>Hàng chờ giám định</b></sub></td>
   </tr>
 </table>
 
