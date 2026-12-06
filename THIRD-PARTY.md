@@ -21,26 +21,27 @@ Máy chủ Node.js không dùng thư viện ngoài nào khác ngoài hai gói Ju
 
 ## 2. Thư viện đi cùng bản build giao diện
 
-Các gói này được đóng vào `web/dist` khi chạy `npm run build`.
+Mã và tài nguyên từ các gói dưới đây đi cùng bản build trong `web/dist` khi chạy `npm run build`.
 
 | Gói | Phiên bản | Giấy phép | Dùng để |
 | --- | --- | --- | --- |
 | react, react-dom, scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT | Dựng giao diện |
 | lucide-react | 1.72.0 | ISC | Biểu tượng |
+| tailwindcss | 4.3.5 | MIT | CSS được tạo khi build giao diện |
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 | Phông chữ Inter |
 | @fontsource-variable/jetbrains-mono | 5.3.0 | OFL-1.1 | Phông chữ JetBrains Mono |
 
 **Phông chữ.** Inter và JetBrains Mono được phát hành theo [SIL Open Font License 1.1](https://openfontlicense.org/), cho phép dùng và phân phối kèm phần mềm. Phông được cài như thư viện npm và không bị sửa đổi.
 
-Bản build giữ toàn văn giấy phép OFL của hai họ phông trong `web/dist/notices/`. Tệp `THIRD-PARTY-NOTICES.txt` cùng thư mục giữ thông báo bản quyền và toàn văn giấy phép của thư viện trình duyệt theo lockfile.
+Bản build giữ toàn văn giấy phép OFL của hai họ phông trong `web/dist/notices/`. Tệp `THIRD-PARTY-NOTICES.txt` cùng thư mục giữ thông báo bản quyền và toàn văn giấy phép của thư viện trình duyệt theo lockfile, gồm cả giấy phép MIT của `tailwindcss`.
 
 ## 3. Công cụ phát triển (không phân phối)
 
-Chỉ dùng khi build và kiểm thử, không nằm trong sản phẩm chạy: TypeScript, Vite, Vitest, Testing Library, jsdom, Tailwind CSS, các công cụ đi kèm và phụ thuộc của chúng (242 gói).
+TypeScript, Vite, Vitest, Testing Library, jsdom, plugin `@tailwindcss/vite` cùng các công cụ và phụ thuộc đi kèm chỉ dùng khi build hoặc kiểm thử. Bảng dưới đây thống kê 241 gói có cờ `dev` trong lockfile của web sau khi đã tính `tailwindcss` ở mục 2.
 
 | Giấy phép | Số gói |
 | --- | --- |
-| MIT | 208 |
+| MIT | 207 |
 | MPL-2.0 | 12 |
 | ISC | 9 |
 | Apache-2.0 | 6 |

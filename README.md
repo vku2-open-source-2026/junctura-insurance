@@ -183,12 +183,12 @@ Chọn phiên bản của app trong [manifest Suite](https://github.com/vku2-ope
 
 ## Bắt đầu nhanh
 
-**Phiên bản:** Junctura Insurance **0.3.0**, cần Junctura DX-OS **0.3.0**.
+**Phiên bản:** Junctura Insurance **0.6.0**, cần Junctura DX-OS **0.6.0**.
 
-**Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) **v0.3.0** đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Cả hai nằm cạnh thư mục này; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
+**Yêu cầu:** Git, Node.js 24 (xem `.node-version`). Chạy đủ cả hệ thống cần thêm Docker, [junctura-dxos](https://github.com/vku2-open-source-2026/junctura-dxos) **v0.6.0** đang chạy (`npm run local:up`) và [junctura-health](https://github.com/vku2-open-source-2026/junctura-health) đã chạy `npm run demo:setup`. Cả hai nằm cạnh thư mục này; nếu ở nơi khác, đặt `JUNCTURA_HEALTH_DIR`.
 
 ```sh
-git clone https://github.com/vku2-open-source-2026/junctura-insurance.git
+git clone --branch v0.6.0 https://github.com/vku2-open-source-2026/junctura-insurance.git
 cd junctura-insurance
 npm ci                # cài thư viện máy chủ từ lockfile
 npm run web:install   # cài thư viện giao diện từ lockfile
@@ -237,7 +237,7 @@ Máy chủ đọc thông tin kết nối từ `.junctura/demo/junctura-insurance
 | Máy chủ | Node.js 24, không framework, xác thực JWT RS256 |
 | Gọi Junctura | [`@junctura/server-client`](https://www.npmjs.com/package/@junctura/server-client), [`@junctura/health-contracts`](https://www.npmjs.com/package/@junctura/health-contracts) |
 | Giao diện | React 19, Vite, TypeScript, Tailwind CSS, [`@junctura/health-ui`](https://www.npmjs.com/package/@junctura/health-ui), `lucide-react` |
-| Tầng 1 | Junctura DX-OS 0.3.0: định danh, đồng thuận, nhật ký truy cập (gọi qua API, không viết lại) |
+| Tầng 1 | Junctura DX-OS 0.6.0: định danh, đồng thuận, nhật ký truy cập (gọi qua API, không viết lại) |
 | Kiểm thử | `node:test`, Vitest, Testing Library |
 | Đóng gói, CI | npm, Docker, GitHub Actions |
 
@@ -282,7 +282,7 @@ npm run web:test      # giao diện: hàng chờ, hồ sơ, đối chiếu hàng
 ./web/node_modules/.bin/vitest run --config tests/vitest.config.mts # luồng thao tác giao diện
 ```
 
-GitHub Actions chạy cả năm lệnh ở mỗi Pull Request.
+Với mỗi Pull Request, GitHub Actions chạy năm lệnh `npm` trong khối trên. CI hiện chưa chạy bộ kiểm thử luồng thao tác giao diện dùng cấu hình `tests/vitest.config.mts`.
 
 ## Đóng góp
 

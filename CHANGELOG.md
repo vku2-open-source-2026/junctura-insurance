@@ -9,6 +9,8 @@ All notable changes to Junctura Insurance are recorded here. The format follows
 
 ## Unreleased
 
+- Align the README with Suite 0.6.0 and CI coverage, clarify Tailwind distribution, and remove unused screenshots.
+
 ## 0.6.0
 
 - Use the shared Junctura Suite version for the component release.
