@@ -27,6 +27,17 @@ Insurance thuộc Tầng 3, gồm Junctura Health và năm ứng dụng. DX-OS l
 | --- | --- | --- |
 | Tầng 3 · Insurance | DX-OS để đăng nhập, lưu bản ghi và gọi năng lực đối chiếu của Hospital | Trình duyệt của giám định viên |
 
+## Xem nhanh
+
+Ảnh chụp từ bản demo, dữ liệu là dữ liệu giả lập.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/03-claim-mismatch.png" alt="Đối chiếu hồ sơ chi phí"><br><sub><b>Đối chiếu hồ sơ chi phí</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/02-queue.png" alt="Hàng chờ giám định"><br><sub><b>Hàng chờ giám định</b></sub></td>
+  </tr>
+</table>
+
 ## Điểm nổi bật
 
 - Ưu tiên hồ sơ sắp đến hạn và gợi ý hồ sơ cần xem kỹ dựa trên số tiền, ngày gửi và lịch sử của cùng thành viên.
