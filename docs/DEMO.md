@@ -7,28 +7,28 @@
 
 ## Chuẩn bị mã nguồn và dữ liệu
 
-Chọn phiên bản theo [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json). Nếu dùng gói phát hành, tải gói mã nguồn và tệp `.sha256` đi kèm từ [Releases](https://github.com/vku2-open-source-2026/junctura-insurance/releases). Chạy `sha256sum -c` với tệp checksum trong thư mục chứa gói trước khi giải nén. Sau đó cài phụ thuộc, build và chạy ứng dụng từ thư mục đã giải nén theo [hướng dẫn bắt đầu nhanh](../README.md#bắt-đầu-nhanh).
+Chọn phiên bản theo [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json). Nếu dùng bản phát hành, tải gói mã nguồn và tệp `.sha256` đi kèm từ [Releases](https://github.com/vku2-open-source-2026/junctura-insurance/releases). Trong thư mục chứa gói, chạy `sha256sum -c` với tệp checksum rồi mới giải nén. Vào thư mục vừa giải nén để cài các gói phụ thuộc, build và chạy ứng dụng theo [hướng dẫn bắt đầu nhanh](../README.md#bắt-đầu-nhanh).
 
-Theo hướng dẫn Suite, chạy `npm run local:up` trong DX-OS sau bước chuẩn bị Core. Trong Health, chạy `npm run demo:setup` để tạo tài khoản và cấu hình, rồi `npm run demo:seed` để nạp dữ liệu mẫu. Insurance đọc tài khoản và hồ sơ từ `seed/data` trong Health. Ứng dụng dịch ngày gửi theo số ngày nguyên kể từ ngày tham chiếu của bộ dữ liệu để giữ khoảng cách thời gian giữa các hồ sơ.
+Làm theo hướng dẫn Suite để chuẩn bị Core, rồi chạy `npm run local:up` trong DX-OS. Trong Health, chạy `npm run demo:setup` để tạo tài khoản và cấu hình. Sau đó chạy `npm run demo:seed` để nạp dữ liệu mẫu. Insurance đọc tài khoản và hồ sơ từ `seed/data` trong Health. Để giữ nguyên khoảng cách giữa các ngày gửi, Insurance dời ngày gửi dựa trên số ngày nguyên kể từ ngày tham chiếu của bộ dữ liệu.
 
 ## Thao tác theo vai
 
-1. Mở <http://localhost:5185> và đăng nhập bằng tài khoản demo giám định viên. Mở hàng chờ, lọc theo cơ sở hoặc khoảng số tiền, hoặc tìm bằng mã hồ sơ hay mã thành viên. Các hồ sơ còn mở hiển thị số ngày còn lại hoặc quá hạn.
-2. Mở một hồ sơ và xem mục **Cần xem kỹ** cùng danh sách hồ sơ khác của thành viên. Gợi ý xuất hiện khi có hồ sơ khác trong vòng 30 ngày, khi số tiền vượt hai lần trung vị của hàng chờ có ít nhất năm hồ sơ, hoặc khi thành viên có hồ sơ khác từng không khớp hay bị từ chối. Giám định viên vẫn có thể ra quyết định.
-3. Bấm **Đối chiếu**. Hospital cần công bố năng lực `claim-verify` và người bệnh cần cấp đồng thuận cho Insurance trong MyHealth. Nếu mã hồ sơ và số tiền khớp với dữ liệu Hospital, giao diện báo **Khớp** và hiển thị thời điểm kiểm tra. Thiếu đồng thuận, chưa có năng lực hoặc Hospital hết thời gian chờ có thông báo riêng.
-4. Chọn quyết định, nhập lý do và xác nhận. Với hồ sơ khớp, có thể chấp nhận toàn bộ hoặc nhập mức chấp nhận thấp hơn. Lịch sử ghi số tiền được chấp nhận và báo cáo tính phần giảm trừ. Hồ sơ đã chấp nhận hoặc từ chối được khóa quyết định.
-5. Nếu cần giải trình, ghi yêu cầu và liên hệ bệnh viện ngoài ứng dụng. Trong lúc chờ, lựa chọn ghi thêm yêu cầu bị ẩn. Khi có phản hồi, chọn **Đã nhận giải trình** rồi nhập ghi chú từ 3 đến 500 ký tự. Lịch sử ghi thời điểm, nội dung và người ghi nhận. Hồ sơ trở về trạng thái theo lần đối chiếu mới nhất. Một lần kiểm tra lại có kết quả khớp sau yêu cầu cũng đưa hồ sơ về **Khớp**.
-6. Mở **Quyết toán**, lập đợt với những hồ sơ đã chấp nhận đang chờ và tải CSV. Mở **Báo cáo** để xem số liệu và **Lần chia sẻ dữ liệu** để xem nhật ký người gọi, thời gian và kết quả.
+1. Mở <http://localhost:5185> và đăng nhập bằng tài khoản demo của giám định viên. Trong hàng chờ, lọc theo cơ sở hoặc khoảng số tiền. Nếu cần tìm một hồ sơ, dùng mã hồ sơ hoặc mã thành viên. Với mỗi hồ sơ còn mở, hàng chờ hiển thị số ngày còn lại hoặc số ngày đã quá hạn.
+2. Mở một hồ sơ, xem mục **Cần xem kỹ** và danh sách hồ sơ khác của thành viên. Hệ thống đưa ra gợi ý nếu thành viên có hồ sơ khác trong vòng 30 ngày hoặc có hồ sơ khác từng không khớp hay bị từ chối. Nếu hàng chờ có ít nhất năm hồ sơ, hệ thống cũng đưa ra gợi ý khi số tiền của hồ sơ vượt hai lần trung vị của hàng chờ. Giám định viên vẫn có thể ra quyết định.
+3. Bấm **Đối chiếu**. Để đối chiếu, Hospital cần công bố năng lực `claim-verify` và người bệnh cần cấp đồng thuận cho Insurance trong MyHealth. Nếu cả mã hồ sơ và số tiền đều khớp với dữ liệu của Hospital, giao diện báo **Khớp** và hiển thị thời điểm kiểm tra. Ứng dụng có thông báo riêng cho từng trường hợp thiếu đồng thuận, Hospital chưa công bố năng lực hoặc hết thời gian chờ Hospital phản hồi.
+4. Chọn quyết định, nhập lý do rồi xác nhận. Với hồ sơ khớp, bạn có thể chấp nhận toàn bộ số tiền đề nghị hoặc nhập số tiền thấp hơn. Lịch sử ghi số tiền được chấp nhận. Báo cáo tính phần giảm trừ. Khi hồ sơ đã được chấp nhận hoặc từ chối, ứng dụng khóa quyết định.
+5. Nếu cần giải trình, ghi yêu cầu rồi liên hệ bệnh viện ngoài ứng dụng. Trong lúc chờ phản hồi, ứng dụng ẩn lựa chọn ghi thêm yêu cầu. Khi bệnh viện phản hồi, chọn **Đã nhận giải trình** rồi nhập ghi chú từ 3 đến 500 ký tự. Lịch sử lưu thời điểm, nội dung và người ghi nhận. Sau khi ghi nhận, hồ sơ trở về trạng thái của lần đối chiếu gần nhất. Nếu đối chiếu lại sau khi ghi yêu cầu và kết quả khớp, hồ sơ cũng trở về **Khớp**.
+6. Trong **Quyết toán**, lập đợt cho các hồ sơ đã chấp nhận và đang chờ quyết toán, rồi tải CSV. Xem số liệu trong **Báo cáo**. Mục **Lần chia sẻ dữ liệu** ghi lại người gọi, thời gian và kết quả.
 
 ## Dữ liệu quyết định và giải trình
 
-`POST /api/claims/:id/decision` nhận `kind` là `accepted`, `rejected` hoặc `explain`, kèm `reason` từ 10 đến 300 ký tự. Khi chấp nhận, `approvedAmountVnd` là số nguyên VND tùy chọn từ 1 đến số tiền đề nghị. Bỏ trường này để chấp nhận toàn bộ.
+`POST /api/claims/:id/decision` nhận `kind` là `accepted`, `rejected` hoặc `explain`. Gửi kèm `reason` dài từ 10 đến 300 ký tự. Khi chấp nhận hồ sơ, bạn có thể gửi thêm `approvedAmountVnd`. Giá trị là số nguyên tính bằng VND, từ 1 đến số tiền đề nghị. Bỏ qua trường này để chấp nhận toàn bộ số tiền.
 
-Để ghi đã nhận phản hồi, gửi `{"kind":"explain-received","note":"Đã nhận phản hồi."}` tới cùng endpoint. API trả `409 explain-pending` khi đã có yêu cầu đang chờ và `409 no-explain-pending` khi ghi nhận phản hồi cho hồ sơ còn mở nhưng hiện không chờ giải trình. Chi tiết hồ sơ có `explanationReceipts` sau lần ghi nhận đầu tiên, với các trường `at`, `note`, `assessorName` và `recordId`.
+Để ghi nhận phản hồi, gửi `{"kind":"explain-received","note":"Đã nhận phản hồi."}` đến cùng endpoint. API trả `409 explain-pending` nếu đã có yêu cầu đang chờ. Nếu bạn ghi nhận phản hồi cho hồ sơ còn mở và hồ sơ đó không chờ giải trình, API trả `409 no-explain-pending`. Sau lần ghi nhận đầu tiên, chi tiết hồ sơ có thêm `explanationReceipts` với các trường `at`, `note`, `assessorName` và `recordId`.
 
 ## Kiểm thử luồng giao diện
 
-Cài phụ thuộc giao diện bằng `npm run web:install`. Từ gốc repo, chạy Vitest đã cài với [cấu hình kiểm thử luồng](../tests/vitest.config.mts). Cấu hình này chạy [`insurance-workflow.test.tsx`](../tests/insurance-workflow.test.tsx), dùng API giả lập.
+Cài các gói phụ thuộc của giao diện bằng `npm run web:install`. Từ thư mục gốc của repo, dùng lệnh bên dưới để chạy Vitest đã cài với [cấu hình kiểm thử luồng](../tests/vitest.config.mts). Vitest sẽ chạy [`insurance-workflow.test.tsx`](../tests/insurance-workflow.test.tsx) với API giả lập.
 
 ```bash
 ./web/node_modules/.bin/vitest run --config tests/vitest.config.mts
@@ -36,7 +36,7 @@ Cài phụ thuộc giao diện bằng `npm run web:install`. Từ gốc repo, ch
 
 ## Ảnh chụp giao diện
 
-Ảnh dùng dữ liệu giả lập. Một số nhãn có thể khác bản hiện tại.
+Các ảnh chụp dùng dữ liệu giả lập. Một số nhãn trong ảnh có thể khác với bản hiện tại.
 
 | | |
 | --- | --- |
