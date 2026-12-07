@@ -6,14 +6,14 @@
 ## Quy trình
 
 1. Mở hoặc nhận một Issue.
-2. Tạo nhánh từ `main`: `feat/<việc>`, `fix/<việc>`, `docs/<việc>` hoặc `chore/<việc>`.
-3. Commit theo [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `chore:`, `test:`.
+2. Tạo nhánh từ `main`. Chọn một trong các mẫu tên sau: `feat/<việc>`, `fix/<việc>`, `docs/<việc>` hoặc `chore/<việc>`.
+3. Dùng các tiền tố sau khi viết commit theo [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `chore:`, `test:`.
 4. Trước khi push, chạy `npm run check`, `npm run check:reuse` và `npm test`.
-5. Mở Pull Request vào `main`. Title viết tiếng Anh theo Conventional Commits, mô tả viết tiếng Việt theo mẫu. Cần CI xanh và một người khác duyệt.
+5. Mở Pull Request vào `main`. Viết tiêu đề bằng tiếng Anh theo Conventional Commits. Viết mô tả bằng tiếng Việt theo mẫu. Pull Request cần qua CI và được một người khác duyệt.
 
 ## Quy tắc bắt buộc
 
-- **Header SPDX ở đầu mọi file nguồn** (comment theo cú pháp của file):
+- Thêm header SPDX ở đầu mỗi file nguồn. Dùng cú pháp comment của file.
 
   <!-- REUSE-IgnoreStart -->
   ```js
@@ -22,9 +22,9 @@
   ```
   <!-- REUSE-IgnoreEnd -->
 
-  File không ghi được chú thích (JSON, dữ liệu) thì khai trong `REUSE.toml`.
-- **Không chép thư viện vào repo.** Khai báo trong `package.json` và commit lockfile; `node_modules/` không bao giờ được commit.
-- **Không dùng dữ liệu người bệnh thật.** Dữ liệu người bệnh chỉ đến qua Junctura; không đọc thẳng seed của ứng dụng khác.
-- **Không commit bí mật** (`.env`, khóa, token). Dùng `.env.example` để mô tả biến môi trường.
-- Hợp đồng năng lực dùng chung nằm ở `junctura-health/contracts`; đổi hợp đồng phải sửa ở đó trước.
+  Khai báo trong `REUSE.toml` nếu file không hỗ trợ comment (ví dụ file JSON hoặc file dữ liệu).
+- Không chép thư viện vào repo. Khai báo thư viện trong `package.json` và commit lockfile. Không commit `node_modules/`.
+- Không dùng dữ liệu người bệnh thật. Chỉ lấy dữ liệu người bệnh qua Junctura. Không đọc trực tiếp seed của ứng dụng khác.
+- Không commit thông tin bí mật (`.env`, khóa, token). Dùng `.env.example` để mô tả biến môi trường.
+- Hợp đồng năng lực dùng chung nằm ở `junctura-health/contracts`. Khi đổi hợp đồng, hãy sửa ở đó trước.
 - Ghi thay đổi đáng chú ý vào mục `Unreleased` của `CHANGELOG.md`.
