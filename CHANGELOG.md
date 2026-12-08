@@ -9,6 +9,7 @@ Tài liệu này ghi lại mọi thay đổi đáng chú ý của Junctura Insur
 
 ## Unreleased
 
+- Nâng `@junctura/health-contracts` lên 1.2.0: thời hạn gọi năng lực 8 giây và phiên bản hợp đồng mới.
 - Cập nhật README cho khớp với Suite 0.6.0 và phạm vi kiểm tra của CI. Làm rõ cách phân phối Tailwind và bỏ các ảnh chụp màn hình không dùng đến.
 
 ## 0.6.0
